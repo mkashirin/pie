@@ -88,16 +88,20 @@ private adapters inside Plan.
 
 Presentation contracts to retain:
 
-- [`src/chat.ts`](../src/chat.ts) renders tool calls/results as compact themed Markdown cards, not
-  raw JSON. Questions, answers, notes, cancellation, and completed plans remain readable; prose
-  wraps at words and oversized chat tokens at graphemes, without ellipsis cuts.
+- [`src/chat.ts`](../src/chat.ts) uses shared Pi-style preview headings above compact Markdown
+  bodies, not raw JSON. Questions, answers, notes, cancellation, and completed plans remain
+  readable; prose wraps at words and oversized chat tokens at graphemes, without ellipsis cuts.
 - [`src/presentation.ts`](../src/presentation.ts) displays proposed/saved/active plans and
   recovered input with Pi's current `outputPad` (`0` or `1`), including `/settings` changes. Tool
   cards retain native host shell margins. The persistent widget is full-width, keeps its separator,
   and wraps oversized tokens at graphemes rather than truncating.
 - Menus/questionnaires wrap labels, descriptions, values, prompts, review, notes, and custom
   answers at whitespace. Oversized indivisible display tokens use safe ellipsis without changing
-  IDs or stored answers. Selected rows use Pi's native `→` marker; continuations can use `│`.
+  IDs or stored answers. Plan and Subagents share picker chrome: `→` selection, `│` continuations,
+  and dim rules between context, choices, actions, and key hints when the viewport has room.
+- Plan settings group preferences into planning, implementation, and files/shortcut. The
+  implementation model picker starts on the configured choice and searches by display name or
+  provider-qualified ID.
 - Resize recomputes physical row budgets. Short terminals prioritize selected visibility and may
   hide context/continuation rows. Search/input retains host focus, cursor scrolling, keybindings,
   and raw text behavior.

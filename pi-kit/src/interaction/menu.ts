@@ -15,6 +15,21 @@ export function defineMenu<State>(definition: MenuDefinition<State>): MenuDefini
     return definition;
 }
 
+/** Use a provider-qualified identity in both TUI search and RPC labels. */
+export function modelChoiceItems(
+    models: readonly { provider: string; id: string; name?: string }[],
+): MenuItem[] {
+    return models.map(({ provider, id, name }) => {
+        const ref = `${provider}/${id}`;
+        return {
+            id: ref,
+            label: ref,
+            description: name === id ? undefined : name,
+            searchText: name,
+        };
+    }).sort((a, b) => a.label.localeCompare(b.label));
+}
+
 /** Labels are presentation keys, not IDs. Disambiguate even labels containing suffix-like text. */
 export function uniqueLabels(labels: readonly string[]): string[] {
     const used = new Set<string>();

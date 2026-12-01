@@ -91,12 +91,19 @@ export const createExtension =
                     : undefined,
             );
         };
-        const select = async (id: string, ctx: ExtensionContext) => {
-            if (!await authorize(vault, id).getAuth("openai")) throw Error("Unavailable");
-            pi.appendEntry(ENTRY, { version: 1, accountId: id });
-            selected = id;
-            await ctx.modelRegistry.refresh({ providers: ["openai-multi"] });
-            await status(ctx);
+        const refreshModels = async (ctx: ExtensionContext) => {
+            try {
+                await ctx.modelRegistry.refresh({ providers: ["openai-multi"] });
+            } catch {
+                notify(ctx, "Managed model availability could not be refreshed.", "warning");
+            }
+        };
+        const updateStatus = async (ctx: ExtensionContext) => {
+            try {
+                await status(ctx);
+            } catch {
+                notify(ctx, "Managed account status could not be updated.", "warning");
+            }
         };
         const recoveryNotice = (ctx: ExtensionContext, outcome: unknown) => {
             if (
@@ -151,9 +158,7 @@ export const createExtension =
                     "warning",
                 );
             }
-            await ctx.modelRegistry.refresh({ providers: ["openai-multi"] }).catch(() => {
-                notify(ctx, "Managed model availability could not be refreshed.", "warning");
-            });
+            await refreshModels(ctx);
             await status(ctx).catch(() => {});
         };
         pi.on("session_start", async (_e, ctx) => restore(ctx));
@@ -246,11 +251,18 @@ export const createExtension =
                     } else if (command === "clear") {
                         pi.appendEntry(ENTRY, { version: 1, accountId: null });
                         selected = undefined;
-                        await ctx.modelRegistry.refresh({ providers: ["openai-multi"] });
-                        await status(ctx);
+                        await refreshModels(ctx);
+                        await updateStatus(ctx);
+                        notify(ctx, "Account selection cleared.");
                     } else if (command === "use") {
                         if (!account) throw Error("Missing");
-                        await select(account.id, ctx);
+                        if (!await authorize(vault, account.id).getAuth("openai")) {
+                            throw Error("Unavailable");
+                        }
+                        pi.appendEntry(ENTRY, { version: 1, accountId: account.id });
+                        selected = account.id;
+                        await refreshModels(ctx);
+                        await updateStatus(ctx);
                         notify(ctx, "Account selected.");
                     } else if (command === "add" || command === "reauth") {
                         if (ctx.mode !== "tui") {
@@ -314,7 +326,8 @@ export const createExtension =
                             a.label = names[1];
                             a.updatedAt = new Date().toISOString();
                         });
-                        await status(ctx);
+                        await updateStatus(ctx);
+                        notify(ctx, "Account renamed.");
                     } else if (command === "remove") {
                         if (ctx.mode !== "tui") {
                             notify(
@@ -336,12 +349,27 @@ export const createExtension =
                         await vault.transact(async (d) => {
                             delete d.accounts[account.id];
                         });
-                        if (selected === account.id) {
-                            pi.appendEntry(ENTRY, { version: 1, accountId: null });
+                        const clearedSelection = selected === account.id;
+                        if (clearedSelection) {
                             selected = undefined;
+                            try {
+                                pi.appendEntry(ENTRY, { version: 1, accountId: null });
+                            } catch {
+                                notify(
+                                    ctx,
+                                    "Cleared account selection could not be persisted.",
+                                    "warning",
+                                );
+                            }
                         }
-                        await ctx.modelRegistry.refresh({ providers: ["openai-multi"] });
-                        await status(ctx);
+                        await refreshModels(ctx);
+                        await updateStatus(ctx);
+                        notify(
+                            ctx,
+                            clearedSelection
+                                ? "Account removed and selection cleared."
+                                : "Account removed.",
+                        );
                     } else if (command === "move-existing") {
                         label(names[0]);
                         if (ctx.mode !== "tui") {

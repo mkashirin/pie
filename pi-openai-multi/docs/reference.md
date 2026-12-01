@@ -45,11 +45,11 @@ Native OAuth endpoints/account access can change; there are no automated live ac
 
 ## Authorization and request safety
 
-[bridge.ts](../bridge.ts) exposes the native model catalog under `openai-multi`, authorizes a
-captured account through an isolated native provider runtime, and delegates streaming. It maps
-assistant-provider identity for history/results without mutating caller history. Normal OpenAI
-models/credentials stay separate. [credentials.ts](../credentials.ts) supplies vault-backed native
-OAuth credentials and refresh persistence; no ambient native-auth fallback is used.
+[bridge.ts](../bridge.ts) exposes the [model catalog](#model-catalog) under `openai-multi`,
+authorizes a captured account through an isolated native provider runtime, and delegates streaming.
+It maps assistant-provider identity for history/results without mutating caller history. Normal
+OpenAI models/credentials stay separate. [credentials.ts](../credentials.ts) supplies vault-backed
+native OAuth credentials and refresh persistence; no ambient native-auth fallback is used.
 
 Each authorization resolution creates an independent, request-scoped **one-use 30-second lease**
 covering host header preparation before streaming. A private ephemeral request header binds it to
@@ -64,6 +64,24 @@ before forwarding; callers cannot supply arbitrary auth/environment/fetch/base e
 Raw hooks use the managed model identity, not the private request marker. Failure messages use
 generic context rather than raw native errors. Labels/UUIDs are metadata; tokens never belong in
 command output. These controls do not make the plaintext vault encrypted or safe to share.
+
+## Model catalog
+
+[models.ts](../models.ts) supplements Pi's native OpenAI catalog with `gpt-6.2-sol` and
+`gpt-6.2-astra` only when those IDs are absent. Native definitions take precedence; existing models
+are unchanged. The same trusted catalog drives listing and stream validation, without allowing
+arbitrary model IDs, endpoints or credential overrides. Streaming still uses Pi's native Responses
+implementation; listing is not proof of account entitlement.
+
+Fallback metadata follows [Pi's OpenAI catalog](https://pi.dev/models) checked on November 17,
+2026: text/image input, 128,000 output tokens, `low` through `max` thinking, and a conservative
+272,000-token context limit.
+[OpenAI Sol](https://developers.openai.com/api/docs/models/gpt-6.2-sol) and
+[Astra](https://developers.openai.com/api/docs/models/gpt-6.2-astra) document a 1,050,000-token
+window; this extension does not automatically enable that larger limit. Both reject reasoning
+effort `none`. Cost metadata uses published Standard API rates and long-context tiers, not measured
+ChatGPT subscription charges or quota consumption. Reload or restart Pi after updating the
+extension; no dependency upgrade or account reselection is required.
 
 ## OAuth lifecycle
 

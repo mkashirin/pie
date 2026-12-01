@@ -42,6 +42,8 @@ export async function showSavedPlanMenu(
                         { id: "fresh", label: "Start fresh and implement", action: "fresh" },
                         { id: "export", label: "Export plan...", to: "export" },
                         { id: "settings", label: "Settings", action: "settings" },
+                    ],
+                    actions: [
                         { id: "clear", label: "Clear saved plan", action: "clear" },
                     ],
                 }),

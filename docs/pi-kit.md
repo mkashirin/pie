@@ -2,10 +2,11 @@
 
 `@pi-extensions/pi-kit` is the private, source-only `0.1.0` workspace at [`pi-kit/`](../pi-kit). It
 is not a Pi extension and does not create a renderer. The root bundle still registers exactly six
-extensions; all six depend on this workspace. Pi supplies the host packages as peers; this
-workspace has no runtime library dependencies. Install from the bundle root with the shared
-lockfile, not inside a child. Independent consumer tarballs require the private workspace too; they
-are not standalone registry installs. Root bundle packing includes its sources and manifests.
+extensions; all six and the separately opted-in [pi-sci](../pi-sci/README.md) package depend on
+this workspace. Pi supplies the host packages as peers; pi-kit has no runtime library dependencies.
+Install from the bundle root with the shared lockfile, not inside a child. Independent consumer
+tarballs require the private workspace too; they are not standalone registry installs. Root bundle
+packing includes its sources and manifests.
 
 ## Ownership and integration
 
@@ -31,8 +32,10 @@ The sole export is [`pi-kit/src/index.ts`](../pi-kit/src/index.ts):
 - `defineMenu<State>(definition: MenuDefinition<State>)` defines local screen/action factories.
   `runMenu(ctx, definition, { getState, signal?, isCurrent?, onUnsupportedMode? })` supports
   actions, detail, choice, settings, input, and multi-select screens. Screen IDs and routing remain
-  separate from sanitized display labels. `runQuestionnaire(ctx, { questions, allowNotes?, title?,
-  ...owner })` supports choices, custom answers, notes, and review. Public types live in
+  separate from sanitized display labels. `modelChoiceItems(models)` labels choices with
+  provider-qualified IDs in both TUI and RPC, and matches display names in terminal search. Callers
+  choose which models to offer. `runQuestionnaire(ctx, { questions, allowNotes?, title?, ...owner
+  })` supports choices, custom answers, notes, and review. Public types live in
   [`interaction/types.ts`](../pi-kit/src/interaction/types.ts); implementations are strict
   TypeScript under `pi-kit/src/interaction/`, with no third-party Pi-extension imports or type
   aliases.
@@ -41,7 +44,9 @@ The sole export is [`pi-kit/src/index.ts`](../pi-kit/src/index.ts):
   also return `submitted` with raw answers. Abort/ownership changes prevent late routing, commits,
   and notifications, even when a pending RPC dialog ignores cancellation. No-UI/unsupported modes
   invoke the optional fallback callback and return `unsupported` without opening TUI components.
-  `sanitizeTerminalText(value)` is a multiline display-only sanitizer with tabs replaced by spaces.
+  TUI surfaces use dim rules between the header, lists, trailing actions, and key hints. Rules use
+  spare rows only; RPC receives no decorative rows. `sanitizeTerminalText(value)` is a multiline
+  display-only sanitizer with tabs replaced by spaces.
 - `sanitizeDisplayText(value: string, options: DisplayTextOptions): string`. Options require
   `multiline: boolean` and `tabs: "preserve" | "space" | "expand" | "remove"`; optional `controls:
   "space" | "remove"` defaults to removal. `expand` means four spaces, not tab stops.
@@ -68,6 +73,15 @@ The sole export is [`pi-kit/src/index.ts`](../pi-kit/src/index.ts):
   `PresentationOptions` has `outputPad?: number` and `wrap?: (text: string, width: number) =>
   string[]`. Default wrapping is `wrapProse`; a custom wrapper must return width-safe rows. These
   components accept **trusted styled text**, not raw untrusted display data.
+- `new ToolPreview(spec: ToolPreviewSpec, theme, wrap?)` renders an unframed Pi-style call title.
+  `toolPreviewLines(spec, theme)` returns the same styled logical lines for larger cards. Pass
+  selected plain display fields: `title`, optional accent `target`, attached warning `range`, muted
+  `detail`, and an optional `status` with a semantic kind and visible label. Nested status glyphs
+  match Codemode; `changes` can supply up to four bounded `+`/`-` snippet lines, not a verified
+  diff. Fields are sanitized before styling and capped by terminal cells, independently of viewport
+  wrapping. The consumer chooses fields, owns expansion and result layout, and never passes raw
+  arguments, scripts or evidence as a preview. This does not register or override any native tool
+  renderers.
 - `new ThemedMarkdown(text: () => string, theme: () => MarkdownTheme, style?: () =>
   DefaultTextStyle)` evaluates the text callback on every render, including invalid widths, to
   detect content changes. On valid widths it sanitizes only changed text (or after invalidation),
@@ -112,24 +126,25 @@ keep the host's `...` overflow markers and `[x]`/`[ ]` checkboxes rather than in
 replacements.
 
 ```ts
-import { inlineText, ThemedText, wrapPreservingText } from "@pi-extensions/pi-kit";
+import { ThemedText, ToolPreview, wrapPreservingText } from "@pi-extensions/pi-kit";
 
-// Inside a renderer callback: no inner padding; the host tool shell owns it.
-const component = new ThemedText(() => theme.fg("muted", inlineText(result.label)));
+// Inside renderCall: choose display fields; the host tool shell owns padding.
+const preview = new ToolPreview({ title: "read", target: "src/example.ts", range: ":20-29" }, theme);
 // For validated/trusted styled evidence, choose its distinct whitespace policy.
 const evidence = new ThemedText(() => trustedEvidence, { wrap: wrapPreservingText });
 ```
 
 ## Verification and manual smoke
 
-From the bundle root: `npm run typecheck`, `npm run check --workspaces`, and `npm test`. All six
-consumers use the shared import boundary; `tests/pi-kit-boundary.test.mjs` enforces it. Tests can
-inspect private shared components and use the local `tests/interaction-harness.mjs` host driver.
-`tests/pi-kit-types.test.mjs` compiles a strict consumer with `allowJs: false` through the public
-entrypoint, including invalid state/action contracts. `tests/pi-kit-packaging.test.mjs` checks the
-host-only dependency graph and packed TypeScript runtime closure. Root and shared pack checks are
-offline dry runs with scripts disabled; they do not prove a clean runtime-only install. All child
-formatter configs cover their docs; root formatting covers root `AGENTS.md` and `docs/**/*.md`.
+From the bundle root: `npm run typecheck`, `npm run check --workspaces`, and `npm test`.
+`tests/pi-kit-boundary.test.mjs` enforces the shared import boundary for consumer workspaces. Tests
+can inspect private shared components and use the local `tests/support/interaction-harness.mjs`
+host driver. `pi-kit/tests/public-types.test.mjs` compiles a strict consumer with `allowJs: false`
+through the public entrypoint, including invalid state/action contracts.
+`tests/bundle-packaging.test.mjs` checks the host-only dependency graph and packed TypeScript
+runtime closure. Root and shared pack checks are offline dry runs with scripts disabled; they do
+not prove a clean runtime-only install. All child formatter configs cover their docs; root
+formatting covers root `AGENTS.md` and `docs/**/*.md`.
 
 In a real Pi terminal, with this bundle loaded once:
 

@@ -10,7 +10,12 @@ import {
     mutateConfiguration,
     status,
 } from "./src/config.ts";
-import { renderCall, renderPacket, renderStatus } from "./src/presentation.ts";
+import {
+    renderPacket,
+    renderPageCall,
+    renderSearchCall,
+    renderStatus,
+} from "./src/presentation.ts";
 import { basePacket, failPacket, toolResult } from "./src/results.ts";
 import { Runtime } from "./src/runtime.ts";
 import { PacketSchema, PageParams, SearchParams } from "./src/schemas.ts";
@@ -197,9 +202,7 @@ export default function openaiWeb(pi: ExtensionAPI) {
                 );
                 return toolResult(packet);
             },
-            renderCall(args, theme) {
-                return renderCall("openai_search", `${args.queries?.length ?? 0} queries`, theme);
-            },
+            renderCall: renderSearchCall,
             renderResult,
         }));
         pi.registerTool(defineTool({
@@ -252,9 +255,7 @@ export default function openaiWeb(pi: ExtensionAPI) {
                     await runtime.page(args, snapshot.settings, executionSignal, lifecycle),
                 );
             },
-            renderCall(args, theme) {
-                return renderCall(`web_action ${args.action}`, args.url ?? "", theme);
-            },
+            renderCall: renderPageCall,
             renderResult,
         }));
     }

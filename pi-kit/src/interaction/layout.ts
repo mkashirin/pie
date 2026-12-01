@@ -1,6 +1,6 @@
 import { sliceByColumn, visibleWidth } from "@earendil-works/pi-tui";
 import { clipText, inlineText } from "../text.ts";
-import type { InteractionTui } from "./types.ts";
+import type { InteractionTheme, InteractionTui } from "./types.ts";
 
 /** Picker prose: whitespace is a break opportunity; an oversized word is clipped, never split. */
 export function wrapWords(text: string, width: number, firstWidth = width): string[] {
@@ -30,6 +30,20 @@ export function rowBudget(tui: InteractionTui): number {
     const rows = tui.terminal.rows;
     return Number.isFinite(rows) ? Math.max(1, Math.floor(rows) - 3) : 20;
 }
+/** Use only spare rows for chrome, so resize never hides content just to show a rule. */
+export function addSurfaceRules(
+    rows: string[],
+    breaks: readonly number[],
+    width: number,
+    budget: number,
+    theme: InteractionTheme,
+) {
+    const count = Math.min(breaks.length, budget - rows.length);
+    if (width < 4 || budget < 8 || count <= 0) return;
+    const line = theme.fg("dim", "─".repeat(width));
+    for (let i = count - 1; i >= 0; i--) rows.splice(breaks[i], 0, line);
+}
+
 export function inset(text: string, width: number, first: string, rest = first): string[] {
     const prefix = sliceByColumn(first, 0, width, true);
     const indent = sliceByColumn(rest, 0, width, true);

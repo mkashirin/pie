@@ -1,6 +1,8 @@
 export * from "@earendil-works/pi-tui";
 export { ThemedLines, ThemedMarkdown, ThemedText } from "./components.ts";
 export type { PresentationOptions } from "./components.ts";
+export { ToolPreview, toolPreviewLines } from "./tool-preview.ts";
+export type { ToolPreviewSpec, ToolPreviewState } from "./tool-preview.ts";
 export {
     clipText,
     escapeMarkdownText,

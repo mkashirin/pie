@@ -3,7 +3,7 @@ import test from "node:test";
 import { stripVTControlCharacters as plain } from "node:util";
 import { createJiti } from "jiti";
 import { KeybindingsManager, TUI_KEYBINDINGS } from "@earendil-works/pi-tui";
-import { createTuiHarness } from "../../tests/interaction-harness.mjs";
+import { createTuiHarness } from "../../tests/support/interaction-harness.mjs";
 
 const jiti = createJiti(import.meta.url);
 const { runMenu, visibleWidth } = await jiti.import("../src/index.ts");

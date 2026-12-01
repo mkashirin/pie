@@ -47,7 +47,13 @@ test("schema, read-only metadata and account-bound serialized refresh", async (t
     });
     assert.equal((await fs.stat(vault.path)).mtimeMs, before.mtimeMs);
     assert.equal((await vault.list()).length, 1);
+
+    const otherId = randomUUID();
+    await vault.transact((d) => {
+        d.accounts[otherId] = { ...d.accounts[id], id: otherId, label: "Two" };
+    });
     const store = new AccountCredentials(vault, id);
+    const otherStore = new AccountCredentials(vault, otherId);
     await Promise.all([1, 2, 3].map(() =>
         store.modify("openai", async (current) => {
             assert.equal(current?.type, "oauth");
@@ -55,14 +61,16 @@ test("schema, read-only metadata and account-bound serialized refresh", async (t
         })
     ));
     assert.equal((await store.read("openai"))?.refresh, "fake-refreshxxx");
+    assert.equal(await store.read("other"), undefined);
     await vault.transact((d) => {
         d.accounts[id].pendingMove = { sourceFingerprint: "a".repeat(64) };
     });
     assert.equal(await store.read("openai"), undefined);
-    assert.deepEqual(await vault.list(), []);
+    assert.deepEqual((await vault.list()).map((account) => account.id), [otherId]);
     await assert.rejects(store.modify("openai", async () => cred), /pending/);
     await store.delete("openai");
     await assert.rejects(store.modify("openai", async () => cred), /missing/);
+    assert.deepEqual(await otherStore.read("openai"), cred);
     await vault.read((d) => {
         validate({ ...d, deviceId: "12345678-1234-7123-8123-123456789abc" });
         assert.throws(() => validate({ ...d, accounts: [] }));

@@ -1,5 +1,5 @@
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { defineMenu, runMenu } from "@pi-extensions/pi-kit";
+import { defineMenu, modelChoiceItems, runMenu } from "@pi-extensions/pi-kit";
 import { snapshotAvailableImplementationModels } from "./implementation-models.ts";
 import { type PlanExportDestinationProvider, planExportInputScreen } from "./plan-export-screen.ts";
 import { IMPLEMENTATION_THINKING_LEVELS, type PlanModeFixedThinkingLevel } from "./settings.ts";
@@ -40,6 +40,8 @@ async function runPlanMenu(
     const current = () => !signal.aborted && options.isCurrent();
     const models = snapshotAvailableImplementationModels(ctx);
     const runtime: ImplementationRuntimeSelection = { ...options.implementationDefaults };
+    const modelRef = () =>
+        runtime.model ? `${runtime.model.provider}/${runtime.model.modelId}` : undefined;
     const ready = !planning || planning.hasReadyPlan;
     const closeAction = (action: () => void | Promise<void>) => async () => {
         if (!current()) return { kind: "rejected" as const };
@@ -82,6 +84,8 @@ async function runPlanMenu(
                     },
                     { id: "export", label: "Export plan...", to: "export", disabled: !ready },
                     { id: "save", label: "Save plan for later", action: "save", disabled: !ready },
+                ],
+                actions: [
                     { id: "stay", label: "Keep planning", action: "stay" },
                     { id: "exit", label: "Exit Plan mode", action: "exit" },
                 ],
@@ -92,11 +96,7 @@ async function runPlanMenu(
                 title: "Fresh implementation",
                 lines: [
                     "Carry the approved plan into a new session. Queued input must finish first.",
-                    `Model: ${
-                        runtime.model
-                            ? `${runtime.model.provider}/${runtime.model.modelId}`
-                            : "Current model"
-                    }`,
+                    `Model: ${modelRef() ?? "Current model"}`,
                     `Thinking: ${runtime.thinkingLevel ?? options.planThinkingLevel ?? "inherit"}`,
                     options.implementationOutcome(),
                 ],
@@ -111,19 +111,14 @@ async function runPlanMenu(
                 title: "Implementation model",
                 action: "model",
                 enableSearch: true,
-                items: [
-                    { id: "inherit", label: "Current model" },
-                    ...models.map((model, index) => ({
-                        id: String(index),
-                        label: model.name ?? model.id,
-                        description: `${model.provider}/${model.id}`,
-                    })),
-                ],
+                currentItemId: modelRef() ?? "inherit",
+                items: [{ id: "inherit", label: "Current model" }, ...modelChoiceItems(models)],
             }),
             thinking: () => ({
                 kind: "choice" as const,
                 title: "Implementation thinking",
                 action: "thinking",
+                currentItemId: runtime.thinkingLevel ?? "inherit",
                 items: [
                     { id: "inherit", label: "Same as current" },
                     ...IMPLEMENTATION_THINKING_LEVELS.map((level) => ({ id: level, label: level })),
@@ -148,7 +143,7 @@ async function runPlanMenu(
             }),
             model: ({ itemId }: { itemId?: string }) => {
                 if (!current()) return { kind: "rejected" as const };
-                const model = models.find((_model, index) => String(index) === itemId);
+                const model = models.find((model) => `${model.provider}/${model.id}` === itemId);
                 if (itemId !== "inherit" && !model) return { kind: "rejected" as const };
                 runtime.model = model ? { provider: model.provider, modelId: model.id } : undefined;
                 return { kind: "back" as const };

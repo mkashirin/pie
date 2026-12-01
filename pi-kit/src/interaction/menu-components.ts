@@ -1,7 +1,7 @@
 import { matchesKey } from "@earendil-works/pi-tui";
 import { formatInteractionHints } from "../hints.ts";
 import { AnswerEditor } from "./editor.ts";
-import { columns, inset, rowBudget, windowRows, wrapWords } from "./layout.ts";
+import { addSurfaceRules, columns, inset, rowBudget, windowRows, wrapWords } from "./layout.ts";
 import type {
     InteractionEnvironment,
     InteractiveComponent,
@@ -178,30 +178,43 @@ export function createMenuScreenComponent(options: MenuComponentOptions): Intera
             const size = columns(width);
             if (!size || disposed) return [];
             const result: string[] = [];
+            const budget = rowBudget(tui);
+            const breaks: number[] = [];
+            const rule = () => breaks.push(result.length);
             const add = (text: string, role: "accent" | "muted" | "dim" | "error" = "muted") =>
                 result.push(...wrapWords(text, size).map((row) => theme.fg(role, row)));
+            const footer = (hints: Parameters<typeof formatInteractionHints>[1]) => {
+                const label = formatInteractionHints(keybindings, hints);
+                if (!label) return;
+                rule();
+                add(label, "dim");
+            };
             add(screen.title, "accent");
+            if (proseOnly) rule();
             for (const line of screen.lines ?? []) add(line);
             if (proseOnly) {
-                add(
-                    formatInteractionHints(keybindings, [
-                        { bindings: ["tui.select.up", "tui.select.down"], label: "scroll" },
-                        { bindings: ["tui.select.cancel"], label: "back" },
-                    ]),
-                    "dim",
-                );
+                footer([
+                    { bindings: ["tui.select.up", "tui.select.down"], label: "scroll" },
+                    { bindings: ["tui.select.cancel"], label: "back" },
+                ]);
+                addSurfaceRules(result, breaks, size, budget, theme);
                 lastDetailRows = result.length;
-                const budget = rowBudget(tui);
                 scrollOffset = Math.max(
                     0,
                     Math.min(scrollOffset, Math.max(0, result.length - budget)),
                 );
                 return result.slice(scrollOffset, scrollOffset + budget);
             }
+            rule();
             if (screen.kind === "input") {
                 const active = result.length;
                 result.push(...editor.render(size));
-                return windowRows(result, active, rowBudget(tui));
+                footer([
+                    { bindings: ["tui.input.submit"], label: "submit" },
+                    { bindings: ["tui.select.cancel"], label: "back" },
+                ]);
+                addSurfaceRules(result, breaks, size, budget, theme);
+                return windowRows(result, active >= budget ? active : 0, budget);
             }
             if (searchable) result.push(...search.render(size));
             const rows = filtered();
@@ -225,7 +238,8 @@ export function createMenuScreenComponent(options: MenuComponentOptions): Intera
             const viewport = Math.max(1, screen.viewportSize ?? 10);
             const start = Math.max(0, Math.min(index, rows.length - viewport));
             let active = result.length;
-            for (const row of rows.slice(start, start + viewport)) {
+            for (const [offset, row] of rows.slice(start, start + viewport).entries()) {
+                if (offset > 0 && row === actions[0]) rule();
                 const chosen = row === item;
                 if (chosen) active = result.length;
                 let label = row.label;
@@ -251,16 +265,14 @@ export function createMenuScreenComponent(options: MenuComponentOptions): Intera
             }
             if (searchable && items.length && !search.getValue()) add("Type to search", "dim");
             if (options.interactionHint) add(options.interactionHint, "dim");
-            add(
-                formatInteractionHints(keybindings, [
-                    { bindings: ["tui.select.up", "tui.select.down"], label: "navigate" },
-                    { bindings: ["tui.select.confirm"], label: "select" },
-                    { bindings: ["tui.select.cancel"], label: "back" },
-                ]),
-                "dim",
-            );
+            footer([
+                { bindings: ["tui.select.up", "tui.select.down"], label: "navigate" },
+                { bindings: ["tui.select.confirm"], label: "select" },
+                { bindings: ["tui.select.cancel"], label: "back" },
+            ]);
+            addSurfaceRules(result, breaks, size, budget, theme);
             // The active row is pinned; extra context/chrome may scroll off on very short terminals.
-            return windowRows(result, active >= rowBudget(tui) ? active : 0, rowBudget(tui));
+            return windowRows(result, active >= budget ? active : 0, budget);
         },
     };
 }

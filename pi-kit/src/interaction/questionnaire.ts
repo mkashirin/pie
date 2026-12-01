@@ -3,7 +3,7 @@ import { matchesKey, parseKey } from "@earendil-works/pi-tui";
 import { formatInteractionHints } from "../hints.ts";
 import { inlineText } from "../text.ts";
 import { AnswerEditor } from "./editor.ts";
-import { columns, inset, rowBudget, windowRows, wrapWords } from "./layout.ts";
+import { addSurfaceRules, columns, inset, rowBudget, windowRows, wrapWords } from "./layout.ts";
 import { InteractionLifetime } from "./lifetime.ts";
 import { uniqueLabels } from "./menu.ts";
 import type {
@@ -221,6 +221,9 @@ export async function runQuestionnaire(
                             return [];
                         }
                         const rows: string[] = [];
+                        const budget = rowBudget(tui);
+                        const breaks: number[] = [];
+                        const rule = () => breaks.push(rows.length);
                         const add = (
                             text: string,
                             role: "accent" | "muted" | "success" = "muted",
@@ -238,6 +241,7 @@ export async function runQuestionnaire(
                                 add(`✓ ${questions[n].header}: ${value.answer}`, "success");
                                 if (value.note) add(`Notes: ${value.note}`);
                             });
+                            rule();
                             ["Submit answers", ...questions.map((q) => `Edit ${q.header}`)].forEach(
                                 (label, n) => {
                                     if (n === reviewSelection) active = rows.length;
@@ -256,6 +260,7 @@ export async function runQuestionnaire(
                             const question = questions[index];
                             add(options.title ?? question.header, "accent");
                             add(question.prompt);
+                            rule();
                             if (editing) {
                                 add(editing === "note" ? "Notes" : "Other (free-form)", "accent");
                                 active = rows.length;
@@ -281,28 +286,30 @@ export async function runQuestionnaire(
                                 if (notes.has(index)) add(`Notes: ${notes.get(index)}`);
                             }
                         }
-                        rows.push(
-                            ...wrapWords(
-                                formatInteractionHints(keybindings, [
-                                    {
-                                        bindings: ["tui.select.up", "tui.select.down"],
-                                        label: "navigate",
-                                    },
-                                    {
-                                        bindings: [
-                                            editing ? "tui.input.submit" : "tui.select.confirm",
-                                        ],
-                                        label: "submit",
-                                    },
-                                    { bindings: ["tui.select.cancel"], label: "back" },
-                                    ...(options.allowNotes && !editing && index < questions.length
-                                        ? [{ keys: ["n"], label: "notes" }]
-                                        : []),
-                                ]),
-                                size,
-                            ).map((line) => theme.fg("dim", line)),
+                        const hints = wrapWords(
+                            formatInteractionHints(keybindings, [
+                                {
+                                    bindings: ["tui.select.up", "tui.select.down"],
+                                    label: "navigate",
+                                },
+                                {
+                                    bindings: [
+                                        editing ? "tui.input.submit" : "tui.select.confirm",
+                                    ],
+                                    label: "submit",
+                                },
+                                { bindings: ["tui.select.cancel"], label: "back" },
+                                ...(options.allowNotes && !editing && index < questions.length
+                                    ? [{ keys: ["n"], label: "notes" }]
+                                    : []),
+                            ]),
+                            size,
                         );
-                        const budget = rowBudget(tui);
+                        if (hints.length) {
+                            rule();
+                            rows.push(...hints.map((line) => theme.fg("dim", line)));
+                        }
+                        addSurfaceRules(rows, breaks, size, budget, theme);
                         return windowRows(rows, active >= budget ? active : 0, budget);
                     },
                 };

@@ -9,6 +9,7 @@
     "files": [
         "index.ts",
         "bridge.ts",
+        "models.ts",
         "credentials.ts",
         "migration.ts",
         "oauth.ts",

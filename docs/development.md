@@ -5,14 +5,14 @@
 ## Workspace model
 
 This is a source-only npm workspace bundle. The root `pi.extensions` manifest lists **six** Pi
-entrypoints; the private [`pi-kit/`](pi-kit.md) support package makes **seven** npm workspaces. It
-is not another extension. Pi supplies host peers at runtime. Development tooling pins the
-`@earendil-works` host APIs to **1.5.0**. Shared interactions have no third-party Pi-extension
-runtime or type dependency. There is no build step.
+entrypoints. The private [`pi-kit/`](pi-kit.md) support package and the separately opted-in
+[`pi-sci/`](../pi-sci/README.md) Pi package make **eight** npm workspaces. Pi supplies host peers
+at runtime. Development tooling pins the `@earendil-works` host APIs to **1.5.0**. Shared
+interactions have no third-party Pi-extension runtime or type dependency. There is no build step.
 
 Keep shared, generic terminal presentation and menu/questionnaire interactions in `pi-kit/`.
-Extension registrations, domain presenters, HEM's editor, Subagents' fleet, Plan's workflow, and
-Multi's OAuth remain local. Prefer native Pi APIs where sufficient. Consult
+Extension registrations, domain presenters, HEM's editor, Subagents' fleet, Plan and Sci's
+workflows, and Multi's OAuth remain local. Prefer native Pi APIs where sufficient. Consult
 [the pi-kit guide](pi-kit.md) before changing shared behavior; its policies are not interchangeable
 with every domain renderer.
 
@@ -39,13 +39,13 @@ child setup command. Re-run root setup after dependency/lockfile changes.
 | Command (root directory)     | Purpose                                                                           |
 | ---------------------------- | --------------------------------------------------------------------------------- |
 | `npm run check`              | Root formatting and root tests, then each workspace's formatting/type/tests gate. |
-| `npm test`                   | Root `tests/*.test.mjs`, including installer scope regression tests.              |
+| `npm test`                   | Bundle startup, packaging, installer scope, and workspace import boundaries.      |
 | `npm run check --workspaces` | Workspace gates only; does not replace root tests.                                |
 | `npm run typecheck`          | Workspace TypeScript checks without emitting output.                              |
 | `npm run format:check`       | Root and workspace dprint checks.                                                 |
 | `npm run format`             | **Writes** formatting changes across the root and workspaces.                     |
-| `npm run check:lsp`          | Focused LSP workspace gate.                                                       |
-| `npm run smoke:lsp`          | LSP runtime-loader smoke entry, separate from its normal test suite.              |
+| `npm run check:lsp`          | Focused `pi-lang-serv` workspace gate.                                            |
+| `npm run smoke:bundle`       | Bundle startup in development and runtime-only installations (flat and nested).   |
 
 A focused package check is `npm run check --workspace pi-plan` (substitute another workspace name),
 or `npm run check` from that package after root setup. Shared UI changes need the pi-kit gate and
@@ -57,7 +57,24 @@ gate, not a certificate of real-terminal compatibility.
 Most regression suites use `node:test` and local fixtures. Many source-loading tests use jiti;
 Multi also uses tsx. TypeScript uses strict NodeNext, direct source imports, and `noEmit`. Plan and
 shared interactions are fully TypeScript-checked and tested with local host-contract fixtures;
-public pi-kit consumption does not require `allowJs`.
+public pi-kit consumption does not require `allowJs`. Use one table of cases for variants of the
+same behavior. Keep separate unit and host tests when they prove different contracts, and use a
+short comment when a fixture or assertion's purpose isn't obvious from the test name.
+
+Put bundle-wide contracts in root `tests/`, reusable test drivers in `tests/support/`, and
+workspace behavior in the owning workspace's `tests/`. Root `npm test` does not run workspace
+suites. Cross-extension behavior belongs with the consumer when it can be tested there:
+
+- [Bundle startup](../tests/bundle-startup.test.mjs) checks the six loaded entrypoints, public
+  commands, default tool visibility, and Web resolving a model registered by Multi. This tests
+  model lookup, not credential selection or transport.
+- [Sci's SDK suite](../pi-sci/tests/extension.test.mjs) dispatches through real Subagents roles;
+  its offline CLI transfer and quality suites live alongside it and do not load Pi.
+- [Subagents' evidence tests](../pi-subagents/tests/search-evidence.test.mjs) consume packets from
+  Web's real producer. Its [SDK suite](../pi-subagents/tests/sdk-smoke.test.mjs) checks delegation
+  and vetoes with a fixture search tool, not a live search. The
+  [policy tests](../pi-subagents/tests/runtime.test.mjs) exercise delegated preview/write
+  permissions with probe tools, not a running Lang Serv instance.
 
 The installer suite, [`tests/install-scope.test.mjs`](../tests/install-scope.test.mjs), creates
 isolated fixtures and a stub npm executable. It checks local scope, argument handling, explicit
@@ -66,21 +83,25 @@ dependencies or make network requests.
 
 Package-specific contracts and manual coverage are documented here:
 
-- [HEM reference](../pi-hem/docs/reference.md#development-and-packaging): controller/model/input,
-  binding inventory, public exports, clipboard effects, and offline packed-entry/WASM checks.
-- [LSP reference](../pi-lsp/docs/reference.md#development-and-rollout): fixture servers,
-  diagnostics completeness, safe fixes, bounded reports, loader smoke, and provider rollout.
+- [HEM reference](../pi-helix-editor/docs/reference.md#development-and-packaging):
+  controller/model/input, binding inventory, public exports, clipboard effects, and offline
+  packed-entry/WASM checks.
+- [Lang Serv reference](../pi-lang-serv/docs/reference.md#development-and-rollout): fixture
+  servers, diagnostics completeness, safe fixes, bounded reports, loader smoke, and provider
+  rollout.
 - [Plan reference](../pi-plan/docs/reference.md#verification): workflow/session state, settings
   atomicity, TUI/RPC routing, questionnaires, chat, and widget behavior.
+- [Sci verification](../pi-sci/docs/verification.md): offline transfer and quality regressions
+  against the manual CLI; separate acceptance for the two-session research workflow.
 - [pi-kit guide](pi-kit.md): shared framework policies and tests.
-- [Subagents](../pi-openai-subagents/README.md), [Web](../pi-openai-web/README.md), and
+- [Subagents](../pi-subagents/README.md), [Web](../pi-openai-web/README.md), and
   [Multi](../pi-openai-multi/README.md): their domain-specific setup and verification.
 
 HEM's packaging regression invokes `npm pack --ignore-scripts`, tar, and a child Node loader in a
-temporary directory. It uses locally installed dependencies, not a registry installation. LSP's
-normal suite skips the opt-in runtime-loader test; `npm run smoke:lsp` enables it. Neither proves a
-clean runtime-only bundle installation. Verify that separately when changing package closure,
-workspace imports, dependencies, or discovery.
+temporary directory. It uses locally installed dependencies, not a registry installation. For
+changes to package closure or discovery, run `npm run smoke:bundle` (`smoke:lsp` remains an alias).
+Its [opt-in test](../tests/opt-in/runtime-install.test.mjs) performs a locked runtime-only npm
+install in a temporary checkout. It needs npm cache or network access and is not run by `npm test`.
 
 No hosted CI workflow is provided. Local offline checks do not exercise account login, paid search,
 installed language servers, native clipboards, or terminal-protocol timing. Do not label those
@@ -137,11 +158,11 @@ and live/manual results in handoffs. Do not claim coverage for checks that did n
 
 ## Releases
 
-The local release is **0.1.0**. Keep root and six extension release versions and their root
-lockfile entries in sync; the private TUI support package is not another extension release.
-Dependency versions remain independent. Inspect manifests when changing release metadata rather
-than inferring versions from package names. Private package flags prevent accidental npm
-publication, not Git-based Pi installation.
+The local release is **0.1.0**. Keep root and extension release versions and their root lockfile
+entries in sync; the private TUI support package is not another extension release. Dependency
+versions remain independent. Inspect manifests when changing release metadata rather than inferring
+versions from package names. Private package flags prevent accidental npm publication, not
+Git-based Pi installation.
 
 For a new remote, create an empty repository, add its URL as `origin`, and push the reviewed
 branch. After verification, an optional release tag is `v0.1.0`; create and push that tag before
@@ -153,6 +174,6 @@ publication.
 Retain package LICENSE files and ordinary dependency notices. Plan and shared interactions must
 remain local source implementations rather than copied third-party Pi extensions. See
 [Plan source update constraints](../pi-plan/docs/reference.md#source-updates) and
-[HEM notices](../pi-hem/THIRD_PARTY_NOTICES.md) before redistributing source or dependencies.
-Replacing an implementation does not relicense older revisions or the ordinary libraries shipped
-with an installation.
+[HEM notices](../pi-helix-editor/THIRD_PARTY_NOTICES.md) before redistributing source or
+dependencies. Replacing an implementation does not relicense older revisions or the ordinary
+libraries shipped with an installation.

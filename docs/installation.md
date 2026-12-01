@@ -52,6 +52,30 @@ From the checkout root, use this instead of `install.sh`:
 npm ci --omit=dev --legacy-peer-deps --global=false
 ```
 
+## Opt-in research workflow
+
+The bundle still registers six extensions, not [`pi-sci`](../pi-sci/README.md). Use a local
+checkout with root dependencies already installed. Choose one configuration:
+
+- **Bundle + Sci:** Load the root bundle as above, and register `/abs/checkout/pi-sci` as a local
+  package (`pi install /abs/checkout/pi-sci`). Do not register Subagents separately.
+- **Standalone Subagents + Sci:** Keep the checkout outside auto-discovery and register the two
+  local packages `/abs/checkout/pi-subagents` and `/abs/checkout/pi-sci` instead of the root.
+  Either load order works. This does not load the other five bundled extensions; add any tools you
+  need separately (for example search for research/validation).
+
+Both packages resolve the private `@pi-extensions/pi-kit` library through the root workspace, not
+through Pi registration or an independent registry install. Use one updated Subagents runtime per
+session. Pi may deduplicate the same resolved entrypoint, but reports conflicting tools for
+distinct copies. Never combine bundle and standalone copies or old and new runtimes. Remove the
+extra registration and use Pi `/reload` if loading conflicts occur.
+
+After `/reload`, use `/subagents list` to check for `pi-sci:writer`, `pi-sci:visualizer`, and
+`pi-sci:editor`. If you assigned preferences to the old bare names, migrate them
+[manually](../pi-sci/docs/workflow.md#specialist-assignments). See the
+[research workflow](../pi-sci/docs/workflow.md) for paper and coding session boundaries, and the
+[manual offline CLI](../pi-sci/docs/transfer.md) for packet operations without Pi.
+
 ## What the installer does
 
 [`install.sh`](../install.sh) validates Node/npm prerequisites and every declared workspace,
@@ -72,9 +96,10 @@ extensions/skills elsewhere, register packages, migrate authentication, or modif
 Running it again reinstalls the locked dependency set; it is not a merge with local `node_modules`
 edits.
 
-All seven workspaces share one root `package-lock.json`. npm creates workspace links; do not run
-child installs or create child lockfiles. Host Pi packages are peers supplied by Pi at runtime;
-[`.npmrc`](../.npmrc) prevents installing duplicate host peers during normal setup.
+All eight workspaces share one root `package-lock.json`. npm creates workspace links but does not
+register pi-sci; do not run child installs or create child lockfiles. Host Pi packages are peers
+supplied by Pi at runtime; [`.npmrc`](../.npmrc) prevents installing duplicate host peers during
+normal setup.
 
 Runtime dependencies include web parsing/address libraries, account locking, HEM's offline `rregex`
 WASM runtime, and LSP's JSON-RPC/protocol/process-launch libraries. Shared TUI interactions use
@@ -97,20 +122,24 @@ Preserve or reconcile local changes before pulling. Then `/reload` or restart Pi
 packages use `pi update --extensions` instead. Development dependency changes require another root
 `./install.sh --dev`; do not repair workspaces with independent child installs.
 
-Keep configuration backups before changing providers. LSP-specific cutover/rollback guidance is in
-[the LSP reference](../pi-lsp/docs/reference.md#cutover-and-rollback). No personal settings or
-credentials are automatically copied, migrated, or deleted by bundle installation.
+If you use explicit extension paths or package filters, update them to `pi-helix-editor/index.ts`,
+`pi-subagents/index.ts`, and `pi-lang-serv/index.ts`. The commands did not change. See the
+[Subagents settings reference](../pi-subagents/docs/reference.md#settings-and-definitions) for
+legacy settings and agent definitions.
+
+Keep configuration backups before changing providers. See the
+[Lang Serv cutover and rollback guide](../pi-lang-serv/docs/reference.md#cutover-and-rollback). No
+personal settings or credentials are automatically copied, migrated, or deleted by bundle
+installation.
 
 ## Authentication and first checks
 
-OpenAI features require your own account access. Use `/login openai` and an eligible physical
-`openai` model using the `openai-responses` API, or explicitly select a managed `openai-multi`
-account/model. Subagents inherit an eligible active model, otherwise currently falling back to
-`openai/gpt-6.1-sol`. Prefer an installed model explicitly:
+Subagents use Pi's active physical chat model from any provider unless assigned explicitly. OpenAI
+search still requires an eligible `openai` or `openai-multi` Responses model and a signed-in
+account. Check the effective setup with:
 
 ```text
-/subagents model default openai/<installed-model-id> --save
-/subagents list
+/subagents models
 /openai-web status
 /lsp status
 ```
@@ -119,15 +148,14 @@ account/model. Subagents inherit an eligible active model, otherwise currently f
 executables must be installed separately and configured before diagnostics can run.
 
 [Multi-account selection](../pi-openai-multi/README.md) is opt-in. Adding accounts does not select
-one, change native credentials, or rewrite consumer settings. Unconfigured subagent assignments and
-web search inherit an eligible active model, including `openai-multi`. Explicit model settings take
-precedence; set them per consumer for routing independent of foreground selection. Never commit
-credentials to this repository.
+one, change native credentials, or rewrite consumer settings. Both subagents and web search can
+inherit an active `openai-multi` model. Explicit settings take precedence; set them per consumer
+for routing independent of the foreground selection. Never commit credentials to this repository.
 
 ## Using skills
 
-Bundled skills remain under [`skills/`](../skills): `onboard`, `researcher`, `ru-check`,
-`ru-score`, and `ru-text`. Dependency installation does not copy or register them.
+Bundled skills live under [`skills/`](../skills). Dependency installation does not copy or register
+them.
 
 - **Pi-managed package:** the root `pi.skills` manifest includes `./skills`.
 - **Auto-discovered extension-directory clone:** only extensions are discovered. Add this
@@ -140,6 +168,14 @@ Bundled skills remain under [`skills/`](../skills): `onboard`, `researcher`, `ru
 
 Run `/reload` after persistent registration or edits. Skills do not configure their external
 services, model assignments, or authentication automatically.
+
+### Hand off a task
+
+Run [`/skill:handoff`](../skills/handoff/SKILL.md) to refresh `.agents/HANDOFF.md`. It keeps one
+revision-numbered snapshot of the current task, not a log of earlier sessions. Review it before
+running `/new`, then use `/skill:handoff resume` or paste the supplied continuation prompt. For an
+agent without access to the same files, use `/skill:handoff inline` and pass the reviewed text
+instead.
 
 ### Repository onboarding
 
@@ -166,7 +202,7 @@ orchestration mode is required. Without callable/authenticated subagents it cont
 permitted and reports gaps. Inspect assignments with `/subagents models`; configure models yourself
 if needed.
 
-The foreground verifies claims before writing. In read-only orchestrator mode, use a scoped worker
+The foreground verifies claims before writing. With Subagents orchestration on, use a scoped worker
 followed by linked reviewer inspection, or return a draft. Reload Pi to load newly written agent
 guidance. See also [maintenance verification](development.md#documentation-and-agent-maintenance).
 

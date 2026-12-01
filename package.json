@@ -2,24 +2,26 @@
     "name": "pi-extensions",
     "version": "0.1.0",
     "private": true,
-    "description": "Portable Pi extension bundle: Helix editor, OpenAI subagents, multi-account routing, web tools, LSP tools and Plan Mode",
+    "description": "Portable Pi extension bundle: Helix editor, subagents, OpenAI account routing and web search, language-server tools, and Plan Mode",
     "keywords": [
         "pi-package"
     ],
     "license": "MIT",
     "type": "module",
     "workspaces": [
-        "pi-hem",
-        "pi-openai-subagents",
+        "pi-helix-editor",
+        "pi-subagents",
         "pi-openai-multi",
         "pi-openai-web",
         "pi-plan",
-        "pi-lsp",
-        "pi-kit"
+        "pi-lang-serv",
+        "pi-kit",
+        "pi-sci"
     ],
     "scripts": {
-        "check:lsp": "npm run check --workspace pi-lsp",
-        "smoke:lsp": "npm run smoke --workspace pi-lsp",
+        "check:lsp": "npm run check --workspace pi-lang-serv",
+        "smoke:bundle": "node --test tests/bundle-startup.test.mjs tests/opt-in/runtime-install.test.mjs",
+        "smoke:lsp": "npm run smoke:bundle",
         "setup:dev": "npm ci --include=dev --legacy-peer-deps",
         "format": "dprint fmt && npm run format --workspaces",
         "format:check": "dprint check && npm run format:check --workspaces",
@@ -55,12 +57,12 @@
     },
     "pi": {
         "extensions": [
-            "./pi-hem/index.ts",
-            "./pi-openai-subagents/index.ts",
+            "./pi-helix-editor/index.ts",
+            "./pi-subagents/index.ts",
             "./pi-openai-multi/index.ts",
             "./pi-openai-web/index.ts",
             "./pi-plan/index.ts",
-            "./pi-lsp/index.ts"
+            "./pi-lang-serv/index.ts"
         ],
         "skills": ["./skills"]
     }

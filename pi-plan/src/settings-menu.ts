@@ -1,5 +1,5 @@
 import type { ExtensionContext, ToolInfo } from "@earendil-works/pi-coding-agent";
-import { defineMenu, runMenu, type RunMenuResult } from "@pi-extensions/pi-kit";
+import { defineMenu, modelChoiceItems, runMenu, type RunMenuResult } from "@pi-extensions/pi-kit";
 import { snapshotAvailableImplementationModels } from "./implementation-models.ts";
 import { implementationRetentionPreview } from "./implementation-retention.ts";
 import {
@@ -55,9 +55,11 @@ export async function showPlanModeSettings(
     if (loaded.notice) ctx.ui.notify(loaded.notice, "warning");
     const models = snapshotAvailableImplementationModels(ctx);
     const tools = [...options.tools].filter((tool) => !tool.name.startsWith("plan_mode_"));
-    const selected = snapshotPlanModeSelectedNames(tools, {
-        defaultPlanTools: settings.defaultPlanTools,
-    });
+    let selected = new Set<string>();
+    const modelRef = () => {
+        const model = settings.defaultImplementationModel;
+        return model ? `${model.provider}/${model.modelId}` : undefined;
+    };
     const save = async (patch: PlanModeSettingsPatch) => {
         if (!current()) return { kind: "rejected" as const };
         try {
@@ -89,11 +91,13 @@ export async function showPlanModeSettings(
         title: string,
         action: string,
         values: readonly string[],
+        currentItemId: string,
         inherit?: string,
     ) => ({
         kind: "choice" as const,
         title,
         action,
+        currentItemId,
         items: [
             ...(inherit ? [{ id: "inherit", label: inherit }] : []),
             ...values.map((value) => ({ id: value, label: value })),
@@ -107,10 +111,23 @@ export async function showPlanModeSettings(
                 main: () => ({
                     kind: "actions" as const,
                     title: "Plan mode settings",
+                    lines: ["Changes are saved as user defaults."],
+                    items: [
+                        { id: "planning", label: "Planning defaults", to: "planning" },
+                        {
+                            id: "implementation",
+                            label: "Implementation defaults",
+                            to: "implementation",
+                        },
+                        { id: "files", label: "Files and shortcut", to: "files" },
+                        { id: "policy", label: "Trusted shell policy exceptions", to: "policy" },
+                    ],
+                }),
+                planning: () => ({
+                    kind: "actions",
+                    title: "Planning defaults",
                     lines: [
-                        options.settingsPath ?? "Preferences are stored in pi-plan-mode.json.",
-                        "Planning tools are locked during a workflow; defaults apply to the next plan.",
-                        "Shortcut changes require /reload or restart.",
+                        "Tool defaults apply to the next plan. Tools are locked while planning.",
                     ],
                     items: [
                         {
@@ -122,23 +139,21 @@ export async function showPlanModeSettings(
                         {
                             id: "tools",
                             label: "Default planning tools",
-                            description: settings.defaultPlanTools?.join(", ")
-                                ?? "Automatic read-only tools",
-                            to: "tools",
+                            description: settings.defaultPlanTools
+                                ? settings.defaultPlanTools.join(", ") || "No tools"
+                                : "Automatic read-only tools",
+                            action: "openTools",
                         },
-                        {
-                            id: "retention",
-                            label: "Implementation plan retention",
-                            description: settings.implementationPlanRetention
-                                ?? "clear-after-first-run",
-                            to: "retention",
-                        },
+                    ],
+                }),
+                implementation: () => ({
+                    kind: "actions",
+                    title: "Implementation defaults",
+                    items: [
                         {
                             id: "model",
                             label: "Implementation model",
-                            description: settings.defaultImplementationModel
-                                ? `${settings.defaultImplementationModel.provider}/${settings.defaultImplementationModel.modelId}`
-                                : "Current model",
+                            description: modelRef() ?? "Current model",
                             to: "models",
                         },
                         {
@@ -147,6 +162,19 @@ export async function showPlanModeSettings(
                             description: settings.defaultImplementationThinkingLevel ?? "Inherit",
                             to: "implementationThinking",
                         },
+                        {
+                            id: "retention",
+                            label: "Implementation plan retention",
+                            description: settings.implementationPlanRetention
+                                ?? "clear-after-first-run",
+                            to: "retention",
+                        },
+                    ],
+                }),
+                files: () => ({
+                    kind: "actions",
+                    title: "Files and shortcut",
+                    items: [
                         {
                             id: "exportPath",
                             label: "Default export path",
@@ -161,21 +189,28 @@ export async function showPlanModeSettings(
                             })`,
                             to: "shortcut",
                         },
-                        { id: "policy", label: "Trusted shell policy exceptions", to: "policy" },
                     ],
                 }),
-                thinking: () => choice("Planning thinking", "thinking", PLAN_MODE_THINKING_LEVELS),
+                thinking: () =>
+                    choice(
+                        "Planning thinking",
+                        "thinking",
+                        PLAN_MODE_THINKING_LEVELS,
+                        settings.thinkingLevel,
+                    ),
                 implementationThinking: () =>
                     choice(
                         "Implementation thinking",
                         "implementationThinking",
                         IMPLEMENTATION_THINKING_LEVELS,
+                        settings.defaultImplementationThinkingLevel ?? "inherit",
                         "Inherit current thinking",
                     ),
                 retention: () => ({
                     kind: "choice" as const,
                     title: "Implementation retention",
                     action: "retention",
+                    currentItemId: settings.implementationPlanRetention ?? "clear-after-first-run",
                     items: IMPLEMENTATION_PLAN_RETENTIONS.map((value) => ({
                         id: value,
                         label: value,
@@ -187,14 +222,8 @@ export async function showPlanModeSettings(
                     title: "Implementation model",
                     action: "model",
                     enableSearch: true,
-                    items: [
-                        { id: "inherit", label: "Current model" },
-                        ...models.map((model, index) => ({
-                            id: String(index),
-                            label: model.name ?? model.id,
-                            description: `${model.provider}/${model.id}`,
-                        })),
-                    ],
+                    currentItemId: modelRef() ?? "inherit",
+                    items: [{ id: "inherit", label: "Current model" }, ...modelChoiceItems(models)],
                 }),
                 tools: () => ({
                     kind: "multiSelect" as const,
@@ -272,9 +301,9 @@ export async function showPlanModeSettings(
                         })
                         : { kind: "rejected" },
                 model: ({ itemId }) => {
-                    const model = itemId === "inherit"
-                        ? undefined
-                        : models.find((_model, index) => String(index) === itemId);
+                    const model = models.find((model) =>
+                        `${model.provider}/${model.id}` === itemId
+                    );
                     return itemId === "inherit" || model
                         ? save({
                             defaultImplementationModel: model
@@ -282,6 +311,12 @@ export async function showPlanModeSettings(
                                 : null,
                         })
                         : { kind: "rejected" };
+                },
+                openTools: () => {
+                    selected = snapshotPlanModeSelectedNames(tools, {
+                        defaultPlanTools: settings.defaultPlanTools,
+                    });
+                    return { kind: "navigate", to: "tools" };
                 },
                 tool: ({ itemId, selected: checked }) => {
                     if (

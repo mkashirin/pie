@@ -1,3 +1,4 @@
+import { loadSkillsFromDir } from "@earendil-works/pi-coding-agent";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -79,11 +80,19 @@ process.exit(Number(process.env.INSTALL_TEST_NPM_EXIT || 0));
     };
 }
 
-test("all declared extensions, workspaces, and five skills exist in this checkout", () => {
+test("Pi discovers bundled skills but not a research-loop or sci skill", () => {
+    const skills = manifest.pi.skills.flatMap((path) =>
+        loadSkillsFromDir({ dir: join(repository, path), source: "bundle" }).skills
+    );
+    assert.ok(skills.some(({ name }) => name === "researcher"));
+    assert.ok(!skills.some(({ name }) => name === "research-loop" || name === "sci"));
+});
+
+test("declared extensions, workspaces, and bundled skills exist in this checkout", () => {
     for (const path of [...manifest.workspaces, ...manifest.pi.extensions, ...manifest.pi.skills]) {
         assert.ok(existsSync(join(repository, path)), path);
     }
-    for (const name of ["onboard", "researcher", "ru-check", "ru-score", "ru-text"]) {
+    for (const name of ["handoff", "onboard", "researcher", "ru-check", "ru-score", "ru-text"]) {
         assert.ok(existsSync(join(repository, "skills", name, "SKILL.md")), name);
     }
 });

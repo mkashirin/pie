@@ -26,6 +26,7 @@ function text(component, width = 40) {
 
 test("question calls and answers are Markdown cards, not serialized JSON", () => {
     const call = chat.renderPlanQuestionCall({ questions: [question] }, theme);
+    assert.match(text(call, 100), /^Plan · Questions\n/u);
     assert.match(text(call, 100), /1\. Focused source modules/u);
     assert.match(text(call, 100), /Which implementation should preserve ordinary words/u);
     const answer = {
@@ -46,7 +47,7 @@ test("question calls and answers are Markdown cards, not serialized JSON", () =>
             theme,
         );
         const rendered = text(card, 100);
-        assert.match(rendered, /Plan · Answers · answered/u);
+        assert.match(rendered, /^✓ Plan · Answers · answered/u);
         assert.match(rendered, /Answer: 1\. Focused source modules/u);
         assert.match(rendered, /including notes/u);
         assert.ok(!rendered.includes("\"cancelled\""));
@@ -101,6 +102,20 @@ test("retained Plan cards reuse Markdown across redraws and resize, but refresh 
     assert.ok(body.includes("hidden"), "display cleanup does not change the payload");
 });
 
+test("Pi-reported errors are not presented as answered or ready", () => {
+    const result = { content: [{ type: "text", text: "The current Plan contract is inactive." }] };
+    for (
+        const [renderer, title] of [
+            [chat.renderPlanQuestionResult, "Plan · Answers"],
+            [completion.renderPlanModeCompletion, "Plan"],
+        ]
+    ) {
+        const rendered = text(renderer(result, { isPartial: false }, theme, { isError: true }), 80);
+        assert.ok(rendered.startsWith(`✗ ${title} · error\n`));
+        assert.match(rendered, /The current Plan contract is inactive\./u);
+    }
+});
+
 test("cancelled, partial and completed tool surfaces stay readable and sanitize answer prose", () => {
     const cancelled = questions.planModeQuestionCancelled(
         [question],
@@ -108,9 +123,10 @@ test("cancelled, partial and completed tool surfaces stay readable and sanitize 
         "User cancelled.",
     );
     const card = chat.renderPlanQuestionResult(cancelled, { isPartial: false }, theme);
-    assert.match(text(card), /cancelled/u);
+    assert.match(text(card), /^⊘ Plan · Answers · cancelled/u);
     assert.match(text(card), /User cancelled\./u);
     const waiting = chat.renderPlanQuestionResult({ content: [] }, { isPartial: true }, theme);
+    assert.match(text(waiting), /^… Plan · Answers · waiting/u);
     assert.match(text(waiting), /Waiting for answers/u);
     assert.ok(
         !text(chat.renderPlanCompletionCall({ plan: "raw plan args" }, theme)).includes(
@@ -122,7 +138,7 @@ test("cancelled, partial and completed tool surfaces stay readable and sanitize 
         { isPartial: false },
         theme,
     );
-    assert.match(text(complete, 100), /Plan · ready/u);
+    assert.match(text(complete, 100), /^✓ Plan · ready/u);
     assert.match(text(complete, 100), /Keep ordinary words together/u);
     const hostile = questions.planModeQuestionAnswered([question], [{
         header: "Literal heading",

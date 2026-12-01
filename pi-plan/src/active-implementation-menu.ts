@@ -39,6 +39,8 @@ export async function showActiveImplementationMenu(
                         { id: "export", label: "Export plan...", to: "export" },
                         { id: "settings", label: "Settings", action: "settings" },
                         { id: "new", label: "Start a new plan", action: "startNew" },
+                    ],
+                    actions: [
                         { id: "clear", label: "Clear implementation plan", action: "clear" },
                     ],
                 }),

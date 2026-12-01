@@ -15,6 +15,8 @@ const {
     ThemedLines,
     ThemedMarkdown,
     ThemedText,
+    ToolPreview,
+    toolPreviewLines,
     truncateToWidth,
     visibleWidth,
     wrapPreservingText,
@@ -95,6 +97,82 @@ test("unframed components evaluate callbacks per render and own only requested p
     assert.ok(markdown.render(1).every((row) => visibleWidth(row) <= 1));
     assert.equal(themes, 2);
     assert.equal(formatHintKeys(["ctrl+a", "ctrl+a", "enter"]), "ctrl+a/enter");
+});
+
+test("unframed tool previews use native title, target, range, status and change colors", () => {
+    const styles = [];
+    let color = 31;
+    const theme = {
+        bold: (text) => `\x1b[1m${text}\x1b[22m`,
+        fg: (role, text) => {
+            styles.push([role, plain(text)]);
+            return `\x1b[${color}m${text}\x1b[39m`;
+        },
+    };
+    const spec = {
+        title: "edit\x1b]52;hidden\x07",
+        target: "src/界  👩‍💻.ts\u202e",
+        range: ":20-29",
+        status: { kind: "blocked", label: "denied" },
+        detail: "proposed change",
+        changes: [
+            { sign: "-", text: "OLD\x1bPprivate\ntext\x1b\\" },
+            { sign: "-", text: "SECOND" },
+            { sign: "+", text: "NEW" },
+            { sign: "+", text: "TWO" },
+            { sign: "+", text: "NOT_SHOWN" },
+        ],
+    };
+    const before = structuredClone(spec);
+    const view = new ToolPreview(spec, theme);
+    const rows = view.render(100);
+    assert.deepEqual(rows.map(plain), [
+        "⊘ edit src/界  👩‍💻.ts:20-29 · denied · proposed change",
+        "",
+        "...",
+        "- OLD",
+        "- SECOND",
+        "+ NEW",
+        "+ TWO",
+        "...",
+    ]);
+    assert.match(rows[0], /\x1b\[1medit\x1b\[22m/);
+    for (
+        const [role, text] of [
+            ["warning", ":20-29"],
+            ["warning", "denied"],
+            ["accent", "src/界  👩‍💻.ts"],
+            ["toolDiffRemoved", "- OLD"],
+            ["toolDiffAdded", "+ NEW"],
+        ]
+    ) {
+        assert.ok(
+            styles.some(([actualRole, actualText]) => role === actualRole && text === actualText),
+        );
+    }
+    color = 32;
+    view.invalidate();
+    assert.notDeepEqual(view.render(100), rows);
+    assert.deepEqual(view.render(100).map(plain), rows.map(plain));
+    for (const width of [NaN, 0, 1, 2, 3, 8.9, 40, 80]) {
+        const rendered = view.render(width);
+        assert.ok(rendered.every((line) => visibleWidth(line) <= Math.floor(width)));
+        assert.doesNotMatch(rendered.join("\n"), /private|hidden|NOT_SHOWN|\x1b\[(?:0|49)m/u);
+    }
+    assert.deepEqual(spec, before);
+});
+
+test("long tool arguments stay bounded, with the operation and range still visible", () => {
+    const theme = { fg: (_role, text) => text, bold: (text) => text };
+    const [line] = toolPreviewLines({
+        title: "read",
+        target: "界".repeat(1000) + "\x1b]unfinished",
+        range: ":20-29",
+        status: { kind: "running" },
+    }, theme);
+    assert.ok(visibleWidth(line) < 270);
+    assert.match(line, /^… read .+\.\.\.:20-29 · running$/u);
+    assert.doesNotMatch(line, /unfinished|\x1b/u);
 });
 
 test("hints retain native arrows and separators without rewriting labels or remapped keys", () => {

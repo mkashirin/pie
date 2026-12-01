@@ -156,8 +156,9 @@ Domain [presentation.ts](../src/presentation.ts) owns call/result/status evidenc
 UI primitives are described in [the pi-kit guide](../../docs/pi-kit.md). Preserve these policies
 when modifying presenters:
 
-- Native bold headings and themed locations; Pi's shell owns padding, spacing and
-  pending/success/error backgrounds. No extension panel backgrounds.
+- Shared native-style call headings show the first query (and count of any others) or page URL and
+  action. These are bounded display previews, not full arguments. Pi's shell owns padding, spacing
+  and pending/success/error backgrounds.
 - One word-wrapping policy for calls, locations, every result expansion state, answers/excerpts,
   matches/URLs, warnings/errors/fallbacks and status/config messages. Prefer whitespace boundaries
   even across ANSI changes; hard-wrap overlong tokens by grapheme/terminal column. Do not clip or

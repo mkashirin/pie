@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { stripVTControlCharacters as plain } from "node:util";
 import { createJiti } from "jiti";
-import { createRpcHarness, createTuiHarness } from "../../tests/interaction-harness.mjs";
+import { createRpcHarness, createTuiHarness } from "../../tests/support/interaction-harness.mjs";
 
 const jiti = createJiti(import.meta.url);
 const { CURSOR_MARKER, runMenu, runQuestionnaire, visibleWidth } = await jiti.import(
@@ -194,6 +194,56 @@ test("async menu rejection rolls back optimistic state, reports safely, and rema
     assert.ok(!["secret", "\x1b", "\u202e"].some((value) => notices[0][0].includes(value)));
     tui.press("tui.select.confirm");
     assert.deepEqual(await running, { kind: "closed", reason: "close" });
+});
+
+test("shared surface rules separate menus and questionnaires without displacing content", async () => {
+    const width = 40;
+    const tui = createTuiHarness({ width, rows: 24 });
+    const ctx = { mode: "tui", hasUI: true, ui: { custom: tui.custom } };
+    const line = "─".repeat(width);
+    const running = runMenu(
+        ctx,
+        definition({
+            kind: "multiSelect",
+            title: "Tools",
+            lines: ["Choose tools"],
+            items: [{ id: "read", label: "Read" }],
+            actions: [{ id: "done", label: "Done" }],
+        }),
+        runtime,
+    );
+    await tui.waitForOpen();
+    const frame = tui.render().map(plain);
+    assert.deepEqual(frame.slice(0, 7), [
+        "Tools",
+        "Choose tools",
+        line,
+        "→ [ ] Read",
+        line,
+        "  Done",
+        line,
+    ]);
+    assert.match(frame.slice(7).join(" "), /navigate.*select.*back/);
+    const short = tui.resize({ rows: 9 }).map(plain);
+    assert.ok(!short.includes(line));
+    assert.deepEqual(short, frame.filter((row) => row !== line));
+    assert.ok(tui.resize({ rows: 24, width: 3 }).every((row) => !plain(row).includes("─")));
+    tui.press("escape");
+    await running;
+
+    tui.resize({ width });
+    const answering = runQuestionnaire(ctx, {
+        questions: [question, { ...question, id: "second", header: "Second question" }],
+    });
+    await tui.waitForOpen();
+    const getRules = () => tui.render().map(plain).filter((row) => row === line).length;
+    assert.equal(getRules(), 2);
+    tui.press("1");
+    tui.press("1");
+    assert.match(tui.render().map(plain).join("\n"), /Review answers/);
+    assert.equal(getRules(), 2);
+    tui.press("enter");
+    assert.equal((await answering).kind, "submitted");
 });
 
 test("Back during a pending action releases the new screen and ignores late routing", async () => {

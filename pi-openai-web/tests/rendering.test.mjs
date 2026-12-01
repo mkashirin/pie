@@ -6,7 +6,9 @@ import { attachPage, basePacket } from "../src/results.ts";
 const jiti = createJiti(import.meta.url);
 const { getOsc8LinkAtColumn, stripTerminalSequences, visibleWidth, wrapPreservingText } = await jiti
     .import("@pi-extensions/pi-kit");
-const { renderCall, renderPacket, renderStatus } = await jiti.import("../src/presentation.ts");
+const { renderPacket, renderPageCall, renderSearchCall, renderStatus } = await jiti.import(
+    "../src/presentation.ts",
+);
 
 const hostEntry = import.meta.resolve("@earendil-works/pi-coding-agent");
 const { ToolExecutionComponent } = await import(
@@ -27,30 +29,6 @@ test("shared wrapping prefers whole words across ANSI boundaries without losing 
     assert.deepEqual(wrapPreservingText("界😀 alpha beta", 8), ["界😀 ", "alpha ", "beta"]);
     assert.deepEqual(wrapPreservingText("e\u0301clair beta", 8), ["e\u0301clair ", "beta"]);
     assert.deepEqual(wrapPreservingText("alpha\r\nbeta\rgamma", 12), ["alpha", "beta", "gamma"]);
-});
-
-test("calls, fallback results and command/status errors share the word-wrapping policy", () => {
-    const text = "alpha beta gamma delta";
-    assert.deepEqual(renderCall("alpha beta", "gamma delta", plain).render(12), [
-        "alpha beta ",
-        "gamma delta",
-    ]);
-    assert.deepEqual(renderPacket(undefined, text, plain, false).render(12), [
-        "",
-        "alpha beta ",
-        "gamma delta",
-    ]);
-    const status = renderStatus(text + "\x07\u202e");
-    assert.deepEqual(status.render(14), [" alpha beta  ", " gamma delta "]);
-    for (const width of [1, 2, 3, 8, 14]) {
-        assert.ok(status.render(width).every((line) => visibleWidth(line) <= width));
-        assert.equal(
-            status.render(width).map((line) => width >= 3 ? line.slice(1, -1) : line).join(""),
-            text,
-        );
-    }
-    assert.deepEqual(status.render(0), []);
-    assert.deepEqual(status.render(NaN), []);
 });
 
 test("status outputPad changes wrapping width without losing evidence whitespace", () => {
@@ -135,6 +113,7 @@ test("installed theme wrapping retains every evidence space and only explicit em
     assert.equal(rows.filter((row) => row === "").length, 3); // shell, page and excerpt separators
 });
 
+/** Each wrapped row must close its own link without clearing Pi's outer tool background. */
 test("styled hyperlinks reopen on wrapped rows without resetting host backgrounds", () => {
     initTheme("dark", false);
     for (const terminator of ["\x07", "\x1b\\"]) {
@@ -165,9 +144,10 @@ test("call styles are evaluated on every render without backgrounds or added fra
         fg: (_role, text) => `\x1b[${color}m${text}\x1b[39m`,
         bold: (text) => `\x1b[1m${text}\x1b[22m`,
     };
-    const call = renderCall("web_action open", "https://example.com/界", theme);
+    const call = renderPageCall({ action: "open", url: "https://example.com/界" }, theme);
     const first = call.render(80).join("\n");
-    assert.match(first, /\x1b\[1mweb_action open/);
+    assert.match(first, /\x1b\[1mweb_action\x1b\[22m/);
+    assert.equal(strip(first), "web_action https://example.com/界 · open");
     color = 32;
     call.invalidate();
     const next = call.render(80).join("\n");
@@ -177,17 +157,39 @@ test("call styles are evaluated on every render without backgrounds or added fra
     assert.equal(strip(next)[0], "w");
 });
 
-test("result rendering re-evaluates theme and preserves sanitized fallback at narrow widths", () => {
+test("Web call previews show a bounded query or URL without revealing other arguments", () => {
+    const args = { queries: ["first 界 query", "SECOND_QUERY"], privateData: "HIDDEN_EXTRA" };
+    const before = structuredClone(args);
+    assert.deepEqual(renderSearchCall(args, plain).render(80), [
+        "openai_search first 界 query · +1 query",
+    ]);
+    assert.deepEqual(args, before);
+    assert.deepEqual(renderSearchCall(undefined, plain).render(80), ["openai_search"]);
+    assert.deepEqual(
+        renderPageCall(
+            { action: "find", url: "https://example.com", pattern: "HIDDEN_PATTERN" },
+            plain,
+        ).render(80),
+        ["web_action https://example.com · find"],
+    );
+});
+
+test("fallback results preserve evidence wrapping, sanitized text and the active theme", () => {
+    assert.deepEqual(renderPacket(undefined, "alpha beta gamma delta", plain, false).render(12), [
+        "",
+        "alpha beta ",
+        "gamma delta",
+    ]);
     let color = 31;
     const theme = { fg: (_role, text) => `\x1b[${color}m${text}\x1b[39m` };
-    const view = renderPacket(undefined, "first\x07\u202e\t界😀\nsecond", theme, true);
+    const view = renderPacket(undefined, "first\x07\u202e\u2066\t界😀\nsecond", theme, true);
     const before = view.render(80).join("\n");
     color = 32;
     view.invalidate();
     const after = view.render(80).join("\n");
     assert.equal(strip(before), strip(after));
     assert.match(after, /\x1b\[32m/);
-    assert.doesNotMatch(after, /\x1b\[31m|\x1b\[(?:4\d|48)[;m]|[\x07\u202e\t]/u);
+    assert.doesNotMatch(after, /\x1b\[31m|\x1b\[(?:4\d|48)[;m]|[\x07\u202e\u2066\t]/u);
     assert.deepEqual(view.render(0), []);
     for (const width of [1, 2, 8]) {
         const lines = view.render(width);
@@ -206,9 +208,13 @@ test("display sanitization strips terminal strings before Web styling", () => {
             ["alpha\x1b]unterminated\nbeta", "alpha"],
         ]
     ) {
+        const call = renderPageCall({ url: input }, plain);
+        assert.deepEqual(call.render(80), [`web_action ${expected}`]);
+        for (const width of [0, 1, 2, 8, 80]) {
+            assert.ok(call.render(width).every((line) => visibleWidth(line) <= width));
+        }
         for (
             const component of [
-                renderCall(input, "", plain),
                 renderPacket(undefined, input, plain, true),
                 renderStatus(input, 0),
             ]
@@ -222,10 +228,11 @@ test("display sanitization strips terminal strings before Web styling", () => {
     }
 });
 
-test("Pi 1.0.0 native tool shell supplies padding and single call/result separator", () => {
+test("native tool shell supplies padding and a single Web call/result separator", () => {
     initTheme("dark", false);
     const definition = {
-        renderCall: (_args, theme) => renderCall("web_action open", "https://example.com", theme),
+        renderCall: (_args, theme) =>
+            renderPageCall({ action: "open", url: "https://example.com" }, theme),
         renderResult: (_result, _options, theme) =>
             renderPacket(undefined, "first\nsecond", theme, true),
     };
@@ -238,7 +245,9 @@ test("Pi 1.0.0 native tool shell supplies padding and single call/result separat
         isError: false,
     }, false);
     const lines = shell.render(60).map(strip);
-    const heading = lines.findIndex((line) => line.includes("web_action open"));
+    const heading = lines.findIndex((line) =>
+        line.includes("web_action https://example.com · open")
+    );
     const first = lines.findIndex((line) => line.includes("first"));
     assert.ok(heading > 0);
     assert.equal(first - heading, 2);

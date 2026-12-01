@@ -39,6 +39,8 @@ export async function showPlanLaunchMenu(
                 items: [
                     { id: "start", label: "Start Plan mode", action: "start" },
                     { id: "tools", label: "Choose tools, then start...", to: "tools" },
+                ],
+                actions: [
                     { id: "settings", label: "Settings", action: "settings" },
                     { id: "help", label: "How Plan mode works", to: "help" },
                 ],

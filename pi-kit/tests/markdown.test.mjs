@@ -8,6 +8,7 @@ const { Markdown, ThemedMarkdown, visibleWidth } = await jiti.import("../src/ind
 const { initTheme, getMarkdownTheme } = await jiti.import("@earendil-works/pi-coding-agent");
 initTheme("dark");
 
+/** Count host renders separately from wrapper calls; the test context restores the spy. */
 function observeHost(t) {
     const calls = [];
     const render = Markdown.prototype.render;

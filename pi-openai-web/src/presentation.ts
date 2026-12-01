@@ -4,6 +4,7 @@ import {
     sanitizeDisplayText,
     ThemedLines,
     ThemedText,
+    ToolPreview,
     wrapPreservingText,
 } from "@pi-extensions/pi-kit";
 import { Value } from "typebox/value";
@@ -20,15 +21,36 @@ export function renderStatus(text: string, outputPad = 1): Component {
     });
 }
 
-/** No framing: Pi's default tool shell owns margins and backgrounds. */
-export function renderCall(heading: string, location: string, theme: Theme): Component {
-    return new ThemedText(
-        () =>
-            theme.fg("toolTitle", theme.bold(sanitizeDisplayText(heading, evidenceText)))
-            + (location
-                ? ` ${theme.fg("accent", sanitizeDisplayText(location, evidenceText))}`
-                : ""),
-        { wrap: wrapPreservingText },
+export function renderSearchCall(
+    args: { queries?: string[] } | undefined,
+    theme: Theme,
+): Component {
+    const queries = Array.isArray(args?.queries) ? args.queries : [];
+    return new ToolPreview(
+        {
+            title: "openai_search",
+            target: queries[0],
+            detail: queries.length > 1
+                ? `+${queries.length - 1} ${queries.length === 2 ? "query" : "queries"}`
+                : undefined,
+        },
+        theme,
+        wrapPreservingText,
+    );
+}
+
+export function renderPageCall(
+    args: { action?: string; url?: string } | undefined,
+    theme: Theme,
+): Component {
+    return new ToolPreview(
+        {
+            title: "web_action",
+            target: args?.url,
+            detail: args?.action === "open" || args?.action === "find" ? args.action : undefined,
+        },
+        theme,
+        wrapPreservingText,
     );
 }
 

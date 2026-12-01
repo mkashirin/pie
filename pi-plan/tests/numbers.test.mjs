@@ -4,7 +4,7 @@ import { KeybindingsManager, TUI_KEYBINDINGS } from "@earendil-works/pi-tui";
 import { jiti } from "./helpers.mjs";
 
 const { runQuestionnaire } = await jiti.import("@pi-extensions/pi-kit");
-const { createTuiHarness } = await import("../../tests/interaction-harness.mjs");
+const { createTuiHarness } = await import("../../tests/support/interaction-harness.mjs");
 const question = {
     id: "original:id",
     header: "Choice",

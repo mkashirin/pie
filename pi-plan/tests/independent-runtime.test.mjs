@@ -691,7 +691,7 @@ test("no-UI helpers report structured unavailability and planning thinking resto
 test("settings save honors lifecycle cancellation before publishing or notifying the runtime", async () => {
     const controller = new AbortController();
     const saved = [];
-    const choices = ["Planning thinking", "high"];
+    const choices = ["Planning defaults", "Planning thinking", "high"];
     const ctx = {
         mode: "rpc",
         hasUI: true,

@@ -262,16 +262,3 @@ test("structured evidence sanitization changes only display copies", () => {
     assert.doesNotMatch(rendered, /hidden|secret|\x07/u);
     assert.deepEqual(packet, before);
 });
-
-test("fallback controls and Unicode width are sanitized without requiring UI", () => {
-    const view = renderPacket(undefined, "界😀\x1b[31m\x07\u2066\nnext\tline", theme, false);
-    for (const width of [1, 2, 8]) {
-        assert.ok(view.render(width).every((line) => visibleWidth(line) <= width));
-        // TUI truncation adds trusted ANSI resets; provider escape sequences stay stripped.
-        assert.doesNotMatch(
-            view.render(width).join("\n").replace(/\x1b\[0m/gu, ""),
-            /[\x1b\x07\u2066]/u,
-        );
-    }
-    assert.deepEqual(view.render(0), []);
-});

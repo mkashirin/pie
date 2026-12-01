@@ -4,11 +4,10 @@ import * as fs from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
-import { label, locked, validate, Vault } from "../vault.ts";
+import { label, validate, Vault } from "../vault.ts";
 import { AccountCredentials } from "../credentials.ts";
 import { fingerprint, migrate } from "../migration.ts";
 import { bridge, managedActivity, normalize, runtime } from "../bridge.ts";
-import { parse } from "../index.ts";
 import { normalizeContext } from "@earendil-works/pi-ai";
 
 const directory = dirname(fileURLToPath(import.meta.url));
@@ -21,8 +20,8 @@ const cred = {
     clientId: "fake-client",
     scopes: ["chatgpt.tokens.use.direct"],
 };
+/** Keep the real vault and its lock files together in a disposable private directory. */
 async function fixture(t: { after(fn: () => Promise<void>): void }) {
-    // Keep all test writes inside this package, including lock directories.
     const dir = await fs.mkdtemp(join(directory, ".fixture-"));
     await fs.chmod(dir, 0o700);
     t.after(() => fs.rm(dir, { recursive: true, force: true }));
@@ -41,9 +40,7 @@ async function add(v: Vault, name = "One") {
     });
     return id;
 }
-test("strict schema, labels, quoting, duplicate normalized labels", async (t) => {
-    assert.deepEqual(parse("rename \"a b\" \"c\\\"d\""), ["rename", "a b", "c\"d"]);
-    assert.throws(() => parse("use \"broken"));
+test("strict vault schema and normalized labels", async (t) => {
     for (const value of ["", "x\n", "x\u200b", "x".repeat(65)]) assert.throws(() => label(value));
     const { vault } = await fixture(t);
     await add(vault);
@@ -51,38 +48,6 @@ test("strict schema, labels, quoting, duplicate normalized labels", async (t) =>
     const data = JSON.parse(await fs.readFile(vault.path, "utf8"));
     assert.throws(() => validate({ ...data, extra: true }));
     assert.equal((await vault.list()).length, 1);
-    assert.equal((await fs.stat(vault.path)).mode & 0o777, 0o600);
-});
-test("serialized account-bound refresh, missing accounts cannot be recreated", async (t) => {
-    const { vault } = await fixture(t);
-    const id = await add(vault);
-    const other = await add(vault, "Two");
-    const store = new AccountCredentials(vault, id);
-    await Promise.all(Array.from({ length: 4 }, () =>
-        store.modify("openai", async (current) => {
-            assert.equal(current?.type, "oauth");
-            return { ...cred, refresh: (current as typeof cred).refresh + "x" };
-        })));
-    assert.equal((await store.read("openai"))?.refresh, cred.refresh + "xxxx");
-    assert.deepEqual(await new AccountCredentials(vault, other).read("openai"), cred);
-    assert.equal(await store.read("other"), undefined);
-    await store.delete("openai");
-    await assert.rejects(store.modify("openai", async () => cred), /missing/);
-});
-test("unsafe permissions and symlinks fail closed; abort prevents writes", async (t) => {
-    const { dir, vault } = await fixture(t);
-    await add(vault);
-    await fs.chmod(vault.path, 0o644);
-    await assert.rejects(vault.list(), /Unsafe/);
-    await fs.chmod(vault.path, 0o600);
-    const target = join(dir, "target");
-    await fs.rename(vault.path, target);
-    await fs.symlink(target, vault.path);
-    await assert.rejects(vault.list(), /Unsafe/);
-    const controller = new AbortController();
-    controller.abort();
-    await assert.rejects(locked(join(dir, "unused"), async () => {}, controller.signal));
-    assert.equal(await fs.stat(join(dir, "unused.lock")).catch(() => undefined), undefined);
 });
 test("migration moves only matching credential without selecting", async (t) => {
     const { dir, vault } = await fixture(t);

@@ -8,6 +8,8 @@ import {
     escapeMarkdownText,
     sanitizeDisplayText,
     ThemedMarkdown,
+    toolPreviewLines,
+    type ToolPreviewState,
     wrapProse,
 } from "@pi-extensions/pi-kit";
 import type { PlanModeQuestion, PlanModeQuestionAnswer } from "./question-tool.ts";
@@ -17,6 +19,13 @@ interface ChatResult {
     details?: unknown;
 }
 type Status = "waiting" | "answered" | "cancelled" | "ready" | "error";
+const previewStates = {
+    waiting: "pending",
+    answered: "succeeded",
+    cancelled: "cancelled",
+    ready: "succeeded",
+    error: "failed",
+} satisfies Record<Status, ToolPreviewState>;
 const plain = (text: string) => sanitizeDisplayText(text, { multiline: true, tabs: "space" });
 const literal = (text: string) => escapeMarkdownText(plain(text));
 
@@ -28,7 +37,7 @@ export class PlanChatCard implements Component {
         private title: string,
         body: string,
         private theme: Theme,
-        private status: Status,
+        private status?: Status,
     ) {
         this.body = new ThemedMarkdown(() => body, () => getMarkdownTheme());
     }
@@ -40,8 +49,17 @@ export class PlanChatCard implements Component {
     render(width: number): string[] {
         const columns = Number.isFinite(width) ? Math.max(0, Math.floor(width)) : 0;
         if (!columns) return [];
-        const heading = this.theme.fg("toolTitle", `${plain(this.title)} · ${this.status}`);
-        return [...wrapProse(heading, columns), "", ...this.body.render(columns)];
+        const heading = toolPreviewLines({
+            title: this.title,
+            status: this.status
+                ? { kind: previewStates[this.status], label: this.status }
+                : undefined,
+        }, this.theme);
+        return [
+            ...heading.flatMap((line) => wrapProse(line, columns)),
+            "",
+            ...this.body.render(columns),
+        ];
     }
 }
 
@@ -81,7 +99,7 @@ export function renderPlanQuestionCall(args: unknown, theme: Theme): PlanChatCar
             ].join("\n\n")
         ).join("\n\n")
         : "Preparing questions.";
-    return new PlanChatCard("Plan · Questions", body, theme, "waiting");
+    return new PlanChatCard("Plan · Questions", body, theme);
 }
 
 function questionDetails(result: ChatResult): {
@@ -105,11 +123,12 @@ export function renderPlanQuestionResult(
     result: ChatResult,
     options: { isPartial: boolean },
     theme: Theme,
+    context?: { isError: boolean },
 ): PlanChatCard {
-    if (options.isPartial) {
+    if (options.isPartial && !context?.isError) {
         return new PlanChatCard("Plan · Answers", "Waiting for answers", theme, "waiting");
     }
-    const details = questionDetails(result);
+    const details = context?.isError ? undefined : questionDetails(result);
     const answers = details?.answers;
     const body = Array.isArray(answers)
         ? answers.map((answer) =>
@@ -130,10 +149,10 @@ export function renderPlanQuestionResult(
         "Plan · Answers",
         body,
         theme,
-        details?.cancelled ? "cancelled" : "answered",
+        context?.isError ? "error" : details?.cancelled ? "cancelled" : "answered",
     );
 }
 
 export function renderPlanCompletionCall(_args: unknown, theme: Theme): PlanChatCard {
-    return new PlanChatCard("Plan", "Preparing the completed plan for review.", theme, "waiting");
+    return new PlanChatCard("Plan", "Submit the completed plan for review.", theme);
 }

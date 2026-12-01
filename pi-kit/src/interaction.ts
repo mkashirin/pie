@@ -1,4 +1,4 @@
-export { defineMenu, runMenu } from "./interaction/menu.ts";
+export { defineMenu, modelChoiceItems, runMenu } from "./interaction/menu.ts";
 export { runQuestionnaire } from "./interaction/questionnaire.ts";
 export type {
     InteractionOwner,

@@ -80,11 +80,13 @@ export function renderPlanModeCompletion(
     result: PlanModeCompletionRenderResult,
     options: { isPartial: boolean },
     theme: Theme,
+    context?: { isError: boolean },
 ): PlanChatCard {
+    const pending = options.isPartial && !context?.isError;
     return new PlanChatCard(
         "Plan",
-        options.isPartial ? "Preparing the completed plan…" : planModeCompletionMarkdown(result),
+        pending ? "Preparing the completed plan…" : planModeCompletionMarkdown(result),
         theme,
-        options.isPartial ? "waiting" : "ready",
+        context?.isError ? "error" : pending ? "waiting" : "ready",
     );
 }

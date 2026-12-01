@@ -15,6 +15,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { AccountCredentials } from "./credentials.ts";
 import type { Vault } from "./vault.ts";
+import { openaiModels } from "./models.ts";
 export function runtime(vault: Vault, id: string) {
     const models = createModels({
         credentials: new AccountCredentials(vault, id),
@@ -71,7 +72,8 @@ export function bridge(
     createRuntime: typeof runtime = runtime,
     native: Provider = openaiProvider(),
 ): Provider {
-    const catalog = native.getModels().map((m) => ({ ...m, provider: "openai-multi" }));
+    const nativeCatalog = openaiModels(native);
+    const catalog = nativeCatalog.map((m) => ({ ...m, provider: "openai-multi" }));
     const pending = new Map<string, {
         accountId: string;
         token: string;
@@ -134,7 +136,7 @@ export function bridge(
                 throw Error("OpenAI Multi credential overrides are forbidden");
             }
             if (!id) throw Error("Select an account with /openai-accounts use \"label\" first");
-            const canonical = native.getModels().find((m) => m.id === model.id);
+            const canonical = nativeCatalog.find((m) => m.id === model.id);
             if (
                 !canonical || model.baseUrl !== canonical.baseUrl || model.api !== canonical.api
                 || model.provider !== "openai-multi"

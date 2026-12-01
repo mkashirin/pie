@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { stripVTControlCharacters as plain } from "node:util";
 import { jiti, visibleWidth } from "./helpers.mjs";
 
 const { runMenu, defineMenu } = await jiti.import("@pi-extensions/pi-kit");
-const { createTuiHarness, createRpcHarness } = await import("../../tests/interaction-harness.mjs");
+const { createTuiHarness, createRpcHarness } = await import(
+    "../../tests/support/interaction-harness.mjs"
+);
 const { createMenuScreenComponent } = await jiti.import(
     "../../pi-kit/src/interaction/menu-components.ts",
 );
@@ -37,6 +38,7 @@ function bounded(frame, width, rows) {
     assert.ok(frame.length <= Math.max(1, rows - 3), `${frame.length} rows at height ${rows}`);
 }
 
+/** Open the shared menu through a fake host that can drive the real component. */
 async function open(screen, actions, options = {}, owner = {}) {
     const tui = createTuiHarness({ width: 24, rows: 60, ...options });
     const ctx = { mode: "tui", hasUI: true, ui: { custom: tui.custom, notify: () => {} } };
@@ -718,7 +720,7 @@ test(
     },
 );
 
-test("real Plan Mode main menu uses the questionnaire arrow marker", async () => {
+test("real Plan Mode main menu separates workflow actions, settings and hints", async () => {
     const tui = createTuiHarness({ width: 60, rows: 60 });
     let started = false;
     const running = callers.showPlanLaunchMenu({
@@ -736,10 +738,63 @@ test("real Plan Mode main menu uses the questionnaire arrow marker", async () =>
         },
     });
     await tui.waitForOpen();
-    assert.deepEqual(selected(tui.render()), ["→ Start Plan mode"]);
+    const frame = text(tui.render());
+    assert.deepEqual(selected(frame), ["→ Start Plan mode"]);
+    const rule = "─".repeat(60);
+    assert.equal(frame.filter((row) => row === rule).length, 3);
+    assert.equal(frame[frame.indexOf("  Settings") - 1], rule);
     tui.press("tui.select.confirm");
     await running;
     assert.equal(started, true);
+});
+
+test("Plan settings group preferences and pick models by the same qualified IDs as Subagents", async () => {
+    const width = 64;
+    const tui = createTuiHarness({ width, rows: 30 });
+    const models = [
+        { provider: "local", id: "chat", name: "Shared name" },
+        { provider: "remote", id: "family/chat", name: "Shared name" },
+    ];
+    const settings = {
+        thinkingLevel: "inherit",
+        defaultImplementationModel: { provider: "local", modelId: "chat" },
+    };
+    const patches = [];
+    const running = callers.showPlanModeSettings({
+        mode: "tui",
+        hasUI: true,
+        modelRegistry: { getAvailable: () => models },
+        ui: { custom: tui.custom },
+    }, {
+        tools: [],
+        signal: new AbortController().signal,
+        isCurrent: () => true,
+        readSettings: () => Promise.resolve({ kind: "loaded", settings }),
+        updateSettings: (patch) => {
+            patches.push(patch);
+            return Promise.resolve({ ...settings, ...patch });
+        },
+        onSaved() {},
+    });
+    await tui.waitForOpen();
+    assert.deepEqual(selected(tui.render()), ["→ Planning defaults"]);
+    assert.ok(text(tui.render()).includes("─".repeat(width)));
+    tui.press("down");
+    tui.press("enter");
+    tui.press("enter");
+    assert.deepEqual(selected(tui.render()), ["→ local/chat · Shared name"]);
+    tui.type("remote/family/");
+    assert.deepEqual(selected(tui.render()), ["→ remote/family/chat · Shared name"]);
+    tui.press("enter");
+    await tui.waitForPending();
+    assert.deepEqual(patches, [{
+        defaultImplementationModel: { provider: "remote", modelId: "family/chat" },
+    }]);
+    assert.deepEqual(selected(tui.render()), ["→ Implementation model · remote/family/chat"]);
+    tui.press("escape");
+    assert.deepEqual(selected(tui.render()), ["→ Implementation defaults"]);
+    tui.press("escape");
+    assert.deepEqual(await running, { kind: "closed", reason: "back" });
 });
 
 test("real Plan Mode caller retains RPC labels and unsupported-mode routing", async () => {
@@ -790,67 +845,11 @@ test("real Plan Mode caller retains RPC labels and unsupported-mode routing", as
     }
 });
 
-test(
-    "shared runtime and declaration closure has no vendor dependency or generated chunks",
-    () => {
-        const root = new URL("../../pi-kit/", import.meta.url);
-        assert.equal(existsSync(new URL("vendor/", root)), false);
-        assert.equal(existsSync(new URL("src/chunks/", root)), false);
-        const files = [];
-
-        function walk(directory) {
-            for (const entry of readdirSync(directory, { withFileTypes: true })) {
-                const file = new URL(entry.name, directory);
-                if (entry.isDirectory()) {
-                    walk(new URL(entry.name + "/", directory));
-                    continue;
-                }
-                assert.ok(/\.(?:ts|js)$/u.test(entry.name), entry.name);
-                files.push(file);
-                const source = readFileSync(file, "utf8");
-                assert.ok(!source.includes("@ts-nocheck"), entry.name);
-                assert.ok(!source.includes("@narumitw"), `${entry.name}: vendor reference`);
-                assert.ok(
-                    !/node_modules|\/tmp\/|pi-independent-baseline/u.test(source),
-                    entry.name,
-                );
-                for (
-                    const [, , specifier] of source.matchAll(
-                        /(?:from\s*|import\s*\(|require\s*\()(["'])([^"']+)\1/gu,
-                    )
-                ) {
-                    if (specifier.startsWith(".")) {
-                        assert.ok(
-                            existsSync(new URL(specifier, file)),
-                            `${entry.name}: ${specifier}`,
-                        );
-                    } else if (!specifier.startsWith("@earendil-works/")) {
-                        const resolved = import.meta.resolve(specifier);
-                        assert.ok(
-                            resolved.startsWith("node:") || existsSync(new URL(resolved)),
-                            specifier,
-                        );
-                    }
-                }
-            }
-        }
-
-        walk(new URL("src/", root));
-        const ui = files.filter((file) => file.pathname.includes("/interaction/"));
-        assert.ok(ui.length > 0, "interaction sources are present");
-        for (const file of ui) {
-            assert.ok(
-                !/grok-mermaid|highlight\.js/u.test(
-                    readFileSync(file, "utf8"),
-                ),
-                file.pathname,
-            );
-        }
-        for (const kind of ["browse", "review"]) {
-            assert.throws(
-                () => createMenuScreenComponent({ screen: { kind } }),
-                /Unsupported Plan Mode screen/u,
-            );
-        }
-    },
-);
+test("Plan's menu adapter rejects unsupported shared screen types", () => {
+    for (const kind of ["browse", "review"]) {
+        assert.throws(
+            () => createMenuScreenComponent({ screen: { kind } }),
+            /Unsupported Plan Mode screen/u,
+        );
+    }
+});
