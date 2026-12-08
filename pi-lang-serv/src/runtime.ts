@@ -149,13 +149,13 @@ export class Runtime {
                 : [args.server];
             if (names?.some((name) => !config.servers.some((s) => s.name === name))) {
                 throw new Error(
-                    "Unknown server name; use /lsp status to inspect configured servers",
+                    "Unknown server name; use /lang-serv status to inspect configured servers",
                 );
             }
             let servers = config.servers.filter((s) => !names || names.includes(s.name));
             if (!servers.length) {
                 throw new Error(
-                    `No LSP servers configured; create ${LSP_CONFIG_FILENAME} and use /lsp status`,
+                    `No LSP servers configured; create ${LSP_CONFIG_FILENAME} and use /lang-serv status`,
                 );
             }
             const target = tool === "lsp_fix" ? await resolveFile(root, args.path!) : undefined;

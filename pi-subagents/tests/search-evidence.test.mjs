@@ -204,7 +204,7 @@ test("prior session IDs and current tool results both restore after the rename",
     assert.equal(state.restore(branch).ledger.evidence.size, 0);
     assert.equal(state.restore(branch).ledger.runs.size, 0);
     const run = { id: "run-current", revision: 1, evidence: [evidence(produce().details)] };
-    const priorRun = { ...run, id: "run-before-rename" };
+    const priorRun = { ...run, id: "run-before-rename", profile: "research-validator" };
     branch.push(
         { type: "custom", customType: "pi-openai-subagents-state-v1", data: mode },
         { type: "custom", customType: "pi-openai-subagents-evidence-v1", data: run.evidence[0] },
@@ -220,7 +220,12 @@ test("prior session IDs and current tool results both restore after the rename",
     });
     const restored = state.restore(branch);
     assert.deepEqual(restored.mode, mode);
-    assert.deepEqual(restored.ledger.runs.get(priorRun.id), priorRun);
+    assert.deepEqual(restored.ledger.runs.get(priorRun.id), {
+        ...priorRun,
+        profile: "validator",
+        reportKind: "fact-check",
+    });
+    assert.equal(priorRun.profile, "research-validator");
     assert.deepEqual(restored.ledger.runs.get(run.id), run);
     assert.deepEqual(restored.ledger.evidence.get(run.evidence[0].id), run.evidence[0]);
 });

@@ -66,10 +66,11 @@ workspace behavior in the owning workspace's `tests/`. Root `npm test` does not 
 suites. Cross-extension behavior belongs with the consumer when it can be tested there:
 
 - [Bundle startup](../tests/bundle-startup.test.mjs) checks the six loaded entrypoints, public
-  commands, default tool visibility, and Web resolving a model registered by Multi. This tests
-  model lookup, not credential selection or transport.
+  commands, default tool visibility, and Web resolving a model registered by Multi. It runs
+  `/helix-editor` and `/lang-serv status` without a model request. The Web check covers model
+  lookup, not credential selection or transport.
 - [Sci's SDK suite](../pi-sci/tests/extension.test.mjs) dispatches through real Subagents roles;
-  its offline CLI transfer and quality suites live alongside it and do not load Pi.
+  its transfer and quality suites exercise the TypeScript core against local fixtures without Pi.
 - [Subagents' evidence tests](../pi-subagents/tests/search-evidence.test.mjs) consume packets from
   Web's real producer. Its [SDK suite](../pi-subagents/tests/sdk-smoke.test.mjs) checks delegation
   and vetoes with a fixture search tool, not a live search. The
@@ -91,8 +92,8 @@ Package-specific contracts and manual coverage are documented here:
   rollout.
 - [Plan reference](../pi-plan/docs/reference.md#verification): workflow/session state, settings
   atomicity, TUI/RPC routing, questionnaires, chat, and widget behavior.
-- [Sci verification](../pi-sci/docs/verification.md): offline transfer and quality regressions
-  against the manual CLI; separate acceptance for the two-session research workflow.
+- [Sci verification](../pi-sci/docs/verification.md): TypeScript core and Pi command regressions;
+  separate acceptance for the two-session research workflow.
 - [pi-kit guide](pi-kit.md): shared framework policies and tests.
 - [Subagents](../pi-subagents/README.md), [Web](../pi-openai-web/README.md), and
   [Multi](../pi-openai-multi/README.md): their domain-specific setup and verification.

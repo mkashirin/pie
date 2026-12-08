@@ -74,7 +74,7 @@ After `/reload`, use `/subagents list` to check for `pi-sci:writer`, `pi-sci:vis
 `pi-sci:editor`. If you assigned preferences to the old bare names, migrate them
 [manually](../pi-sci/docs/workflow.md#specialist-assignments). See the
 [research workflow](../pi-sci/docs/workflow.md) for paper and coding session boundaries, and the
-[manual offline CLI](../pi-sci/docs/transfer.md) for packet operations without Pi.
+[transfer protocol](../pi-sci/docs/transfer.md) for local `/sci` packet operations.
 
 ## What the installer does
 
@@ -141,7 +141,7 @@ account. Check the effective setup with:
 ```text
 /subagents models
 /openai-web status
-/lsp status
+/lang-serv status
 ```
 
 `web_action` public-page reading is credential-free but still requires network access. LSP

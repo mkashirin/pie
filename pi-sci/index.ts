@@ -9,11 +9,11 @@ import {
     qualityStatus,
     readReceipt,
     resultPath,
+    saveQualityReport,
     type Selection,
-    studyId,
     studyPath,
 } from "./src/project.ts";
-import { portablePath } from "./src/research/io.mjs";
+import { portablePath } from "./src/io.ts";
 import {
     exportContract,
     importBundle,
@@ -21,7 +21,8 @@ import {
     inspectContractSource,
     loadStudy,
     registerContract,
-} from "./src/research/study.mjs";
+    validateStudyId,
+} from "./src/study.ts";
 import { provideRoles, requireDraftRoles } from "./src/roles.ts";
 import { codingPrompt, draftPrompt, researchPrompt } from "./src/stages.ts";
 
@@ -35,7 +36,8 @@ const help = [
     "/sci research | draft — commission a foreground paper stage",
     "/sci inspect <contract.json> — show revision and digest for review",
     "/sci register <contract.json> --expected <sha256> — freeze the exact reviewed contract",
-    "/sci export [revision] | import <bundle-directory> | quality",
+    "/sci export [revision] | import <bundle-directory>",
+    "/sci quality [--report <new-report.json>] — summarize or save full review findings",
     "/sci coding <receipt.json> | handoff | execute — separate coding session",
     "/sci close — pause this branch's selection; no files are removed",
 ];
@@ -48,7 +50,7 @@ function parseSelection(data: unknown): Selection | null {
     const value = state?.version === 1 ? state.selection : undefined;
     try {
         if (value?.kind === "paper" && typeof value.study === "string") {
-            return { kind: "paper", study: studyId(value.study) };
+            return { kind: "paper", study: validateStudyId(value.study) };
         }
         if (
             value?.kind === "coding" && typeof value.path === "string"
@@ -300,7 +302,7 @@ export default function sci(pi: ExtensionAPI) {
                     case "attach": {
                         arity(1);
                         requireRole("paper");
-                        const study = studyId(arg);
+                        const study = validateStudyId(arg);
                         if (command === "init") initStudy(study, { cwd });
                         const lines = paperStatus(study, cwd);
                         select({ kind: "paper", study });
@@ -325,7 +327,6 @@ export default function sci(pi: ExtensionAPI) {
                         arity(1);
                         const { contract, digest } = inspectContractSource(paper(), arg, {
                             cwd,
-                            local: true,
                         });
                         return [
                             `Contract source: ${arg}`,
@@ -342,7 +343,6 @@ export default function sci(pi: ExtensionAPI) {
                         }
                         const { contract, digest: registered } = registerContract(paper(), arg, {
                             cwd,
-                            local: true,
                             expectedDigest: digest,
                         });
                         return [`Registered revision ${contract.revision} · ${registered}`];
@@ -378,9 +378,15 @@ export default function sci(pi: ExtensionAPI) {
                             `Result ${result.status} for revision ${result.revision} · ${result.digest}`,
                         ];
                     }
-                    case "quality":
-                        arity(0);
-                        return qualityStatus(paper(), cwd);
+                    case "quality": {
+                        if (values.length === 0) return qualityStatus(paper(), cwd);
+                        arity(2);
+                        const [option, destination] = values;
+                        if (option !== "--report") {
+                            throw new Error("Use /sci quality --report <new-report.json>");
+                        }
+                        return saveQualityReport(paper(), cwd, destination);
+                    }
                     default:
                         throw new Error("Unknown /sci command; see /sci help");
                 }
@@ -517,7 +523,6 @@ export default function sci(pi: ExtensionAPI) {
                                 requireProject();
                                 const { contract, digest } = inspectContractSource(paper(), path, {
                                     cwd,
-                                    local: true,
                                 });
                                 approval = { path, digest, revision: contract.revision };
                                 return { kind: "navigate", to: "approve" } as const;

@@ -19,14 +19,14 @@ export default function lsp(pi: ExtensionAPI) {
     pi.on("session_shutdown", async () => {
         await runtime.stop();
     });
-    pi.registerCommand("lsp", {
+    pi.registerCommand("lang-serv", {
         description: "Show LSP configuration and executable availability (does not start servers)",
         handler: async (args, ctx) => {
             const lifecycle = runtime.captureLifecycle();
             let text: string;
             try {
                 if (args.trim() && args.trim() !== "status") {
-                    throw new Error("Usage: /lsp [status]");
+                    throw new Error("Usage: /lang-serv [status]");
                 }
                 const config = await loadConfiguration(
                     getAgentDir(),

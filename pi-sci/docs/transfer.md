@@ -1,42 +1,41 @@
 # Study and two-session transfer (v1)
 
-Use the manual offline [`cli.mjs`](../src/research/cli.mjs) with Node 22.19.0 or later from the
-**paper project** as the human or an authorized, scoped `worker`. This does not start Pi or invoke
-a model. In the commands below, `CLI` is the absolute path to that script; substitute project names
-and paths as needed.
+Run these commands in Pi from the trusted **paper workspace**. Paths are relative to that
+workspace; none of these commands starts a model.
 
-```sh
-node "$CLI" init trapezoid
-node "$CLI" register trapezoid approved-contract.json
-node "$CLI" export trapezoid                 # optionally append a revision number
-node "$CLI" status trapezoid
-node "$CLI" import trapezoid /path/to/returned-packet
-node "$CLI" quality trapezoid
+```text
+/sci init trapezoid
+/sci inspect approved-contract.json
+/sci register approved-contract.json --expected <reviewed-sha256>
+/sci export
+/sci status
+/sci import returned-packet
+/sci quality
 ```
 
-State lives in `research-loop/<study-id>/`. `register` takes a **bare contract** and freezes it in
-`contracts/<revision>/contract.json`. Both `register` and `export` print the exact `{contract,
-digest}` envelope. Save the export locally if useful; it does not copy approved inputs. Send that
-receipt and exact authorized input files through the human. Export can inspect history, but import
-only admits against the current revision. On successful import, `results/<revision>/result.json`
-stores `{result, digest}` alongside copied `artifacts/`. The same verified packet is `duplicate`
-(no-op); a different one for that revision is a conflict. Rejections exit 1 with `{code, message}`
-on stderr and do not enter admitted history; retain diagnostics separately. A stopped writer may
-leave `.write-lock`; don't clear it without confirming no writer remains. `status` and `quality`
-inspect state without writes.
+Use `/sci attach trapezoid` to resume an initialized study. State lives in
+`research-loop/<study-id>/`. Review the **bare contract**, copy the complete digest from `/sci
+inspect`, and submit it to `/sci register` to freeze that exact contract. `/sci export [revision]`
+locates the frozen `{contract, digest}` envelope (`contracts/<revision>/contract.json` beneath the
+study directory). The human carries the envelope and exact authorized input files separately.
+Import admits only against the current revision, storing `{result, digest}` at
+`results/<revision>/result.json` with copied `artifacts/`. The same verified packet is `duplicate`
+(no-op); a different one for that revision is a conflict. Rejections are reported in Pi and do not
+enter admitted history. A stopped writer may leave `.write-lock`; do not clear it without
+confirming no writer remains. Status and the quality summary do not write files.
 
 ## Author the approved contract
 
 All shapes below are closed objects; use the named fields only. Arrays contain the listed record
 shapes. Domain IDs match `[a-z][a-z0-9_-]{0,63}`; use unique IDs and real cross-references. Hashes
 are lowercase 64-digit SHA-256. Envelope digests cover canonical JSON (sorted object keys,
-preserved array order); artifact hashes cover **raw file bytes**. Copy CLI digests; don't hash
-pretty-printed JSON as a substitute.
+preserved array order); artifact hashes cover **raw file bytes**. Copy the digests reported by Sci;
+do not hash pretty-printed JSON as a substitute.
 
 - `schemaVersion` and `resultSchemaVersion`: both `1`.
 - `studyId`, `revision`, `parentDigest`, `mode`: study ID, consecutive positive integer, `null` at
   revision 1 or previous digest, and `confirmatory` or `exploratory`. After observing outcomes, use
-  an explicitly approved exploratory revision; the CLI enforces this after an import.
+  an explicitly approved exploratory revision; Sci enforces this after an import.
 - `approval`: `{by, reason}`; record actual human approval.
 - `structure`: `symbols: [{symbol, definition}]` plus `generalProblem`, `formalStatement`,
   `mathematicalFramework`, `workedExample`, `appliedScenario`. Each step is `{text, uses}` with
@@ -50,7 +49,7 @@ pretty-printed JSON as a substitute.
 - `acceptanceCriteria`: `[{id, requirement, variantIds}]`; each criterion has an observable
   requirement and a nonempty variant ID list.
 - `resourceLimits`: `{maxSeconds, maxRuns}`, positive safe integers; agreed limits for
-  humans/agents, not enforced by the transfer CLI.
+  humans/agents, not enforced by Sci.
 
 See the [runnable contract and receipt example](../tests/research-loop-transfer.test.mjs#L37-L94)
 (`approvedContract`) and

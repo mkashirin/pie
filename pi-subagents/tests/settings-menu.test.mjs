@@ -57,7 +57,7 @@ test("bare /subagents opens the searchable pi-kit menu; Back discards an unconfi
     await press(tui, "enter");
     const groups = tui.render().join("\n");
     assert.match(groups, /Researcher · scout, researcher/);
-    assert.match(groups, /Worker · worker, gardener/);
+    assert.match(groups, /Worker · worker, gardener, designer/);
     assert.match(groups, /Validator · reviewer, research-validator/);
     assert.doesNotMatch(groups, /\b(writer|visualizer|editor)\b/);
     assert.match(groups, /Master · Foreground agent/);

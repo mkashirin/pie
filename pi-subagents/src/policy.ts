@@ -7,7 +7,7 @@ import {
     type Configuration,
     type Definition,
     field,
-    type Profile,
+    type RolePolicy,
     type SessionSettings,
 } from "./config.ts";
 
@@ -92,11 +92,17 @@ export function classify(
     return "unknown";
 }
 
-export function ceiling(profile: Profile, capability: Capability, child: boolean): boolean {
+function ceiling(
+    { profile, reportKind }: RolePolicy,
+    capability: Capability,
+    child: boolean,
+): boolean {
     if (capability === "control") return false;
     if (capability === "delegate") return !child && profile === "master";
     if (capability === "write") return profile === "worker";
-    if (capability === "execute") return profile === "worker" || profile === "reviewer";
+    if (capability === "execute") {
+        return profile === "worker" || (profile === "validator" && reportKind === "review");
+    }
     return true; // unknowns are separately approved, not silently treated as reads
 }
 
@@ -109,7 +115,7 @@ export function policyDecision(
     args?: unknown,
 ) {
     const capability = classify(tool, classifications(config, session), args);
-    if (!ceiling(definition.profile, capability, child)) {
+    if (!ceiling(definition, capability, child)) {
         return {
             capability,
             reason:
@@ -134,16 +140,16 @@ export function policyDecision(
 }
 
 export function specialistToolDenial(
-    profile: Profile,
+    role: RolePolicy,
     capability: Capability,
     name: string,
     explicitExecute: boolean,
 ): string | undefined {
-    if (!ceiling(profile, capability, true)) {
-        return `${profile} cannot use ${capability} tool ${name}`;
+    if (!ceiling(role, capability, true)) {
+        return `${role.profile} cannot use ${capability} tool ${name}`;
     }
-    if (profile === "worker" || capability === "read") return;
-    if (profile === "reviewer" && capability === "execute") {
+    if (role.profile === "worker" || capability === "read") return;
+    if (role.reportKind === "review" && capability === "execute") {
         if (explicitExecute) return;
         return `${name} requires explicit task.tools authorization for exclusive executable review`;
     }

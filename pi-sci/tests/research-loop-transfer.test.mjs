@@ -16,17 +16,19 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { createEvidenceProjector } from "../src/research/bundle.mjs";
+import { createEvidenceProjector } from "../src/bundle.ts";
+import { quality } from "../src/quality.ts";
 import {
     exportContract,
     importBundle,
+    initStudy,
+    inspectContractSource,
     loadStudy,
     registerContract,
-} from "../src/research/study.mjs";
+} from "../src/study.ts";
 
-const cli = fileURLToPath(new URL("../src/research/cli.mjs", import.meta.url));
+const sourceName = "approved-draft.json";
 const study = "trapezoid";
 const inputBytes = "{\"quadratic\":[2,4],\"constant\":[2,4],\"predictedQuadratic\":0.4}\n";
 const measureIds = ["two", "four", "exact", "error-two", "error-four"];
@@ -105,28 +107,25 @@ function fixture(t) {
     const coding = join(root, "trusted coding project");
     mkdirSync(paper);
     mkdirSync(coding);
-    const source = join(paper, "approved draft.json");
-    const command = (...args) => exercise([cli, ...args], paper);
-    const run = (...args) => {
-        const result = command(...args);
-        assert.equal(result.status, 0, result.stderr);
-        assert.equal(result.stderr, "");
-        return JSON.parse(result.stdout);
-    };
-    const { directory } = run("init", study);
+    const source = join(paper, sourceName);
+    const options = { cwd: paper };
+    const { directory } = initStudy(study, options);
     return {
         paper,
         coding,
         source,
         directory,
-        command,
-        run,
-        options: { cwd: paper },
+        options,
         register(contract) {
             writeJson(source, contract);
-            return run("register", study, source);
+            return approveSource(options);
         },
     };
+}
+
+function approveSource(options) {
+    const { digest: expectedDigest } = inspectContractSource(study, sourceName, options);
+    return registerContract(study, sourceName, { ...options, expectedDigest });
 }
 
 // The coding workspace runs this ordinary numerical fixture explicitly. Import must never run it.
@@ -157,7 +156,7 @@ writeFileSync(outputFile, JSON.stringify(result));
 function codingPacket(f, extraVariants = [], contractToApprove = approvedContract(extraVariants)) {
     f.register(contractToApprove);
     const handoff = join(f.coding, "contract.json");
-    writeJson(handoff, f.run("export", study));
+    writeJson(handoff, exportContract(study, undefined, f.options));
     const { contract, digest } = readJson(handoff);
     const bundle = join(f.coding, "packet");
     const artifactDir = join(bundle, "artifacts");
@@ -277,49 +276,53 @@ function reviewPacket(dataFile, contract) {
     };
 }
 
-function rejectCommand(f, code, ...args) {
-    const run = f.command(...args);
-    assert.equal(run.status, 1, run.stderr);
-    assert.equal(run.stdout, "");
-    const diagnostic = JSON.parse(run.stderr);
-    assert.equal(diagnostic.code, code, diagnostic.message);
-    assert.ok(diagnostic.message);
-}
-
 test("initializes a project and freezes an approved structural contract, not the editable source", (t) => {
     const f = fixture(t);
-    assert.equal(f.run("status", study).revision, null);
-    rejectCommand(f, "no-approved-contract", "export", study);
+    assert.equal(loadStudy(study, f.options).contract, null);
+    assert.throws(() => exportContract(study, undefined, f.options), {
+        code: "no-approved-contract",
+    });
     const contract = approvedContract();
     contract.structure.formalStatement.uses.push("undefined-symbol");
     writeJson(f.source, contract);
-    rejectCommand(f, "invalid-contract", "register", study, f.source);
+    assert.throws(
+        () => registerContract(study, sourceName, { ...f.options, expectedDigest: "0".repeat(64) }),
+        { code: "invalid-contract" },
+    );
     assert.deepEqual(readdirSync(join(f.directory, "contracts")), []);
     contract.structure.formalStatement.uses.pop();
     writeFileSync(
         f.source,
         JSON.stringify(contract).replace("\"maxRuns\":1", "\"maxRuns\":1.00000000000000001"),
     );
-    rejectCommand(f, "invalid-json", "register", study, f.source);
+    assert.throws(
+        () => registerContract(study, sourceName, { ...f.options, expectedDigest: "0".repeat(64) }),
+        { code: "invalid-json" },
+    );
     const enrolled = f.register(contract);
-    assert.match(enrolled.digest, /^[a-f0-9]{64}$/);
-    assert.deepEqual(f.run("export", study), enrolled);
-    assert.deepEqual(f.run("export", study, "1"), enrolled);
+    // Frozen by the v1 validator before the TypeScript migration.
+    assert.equal(
+        enrolled.digest,
+        "e875b8eba4a2a3184214187ada14256e6adf5d29bb24a5c6479dcfc80c361cda",
+    );
+    assert.deepEqual(exportContract(study, undefined, f.options), enrolled);
+    assert.deepEqual(exportContract(study, 1, f.options), enrolled);
 
     // Reordered authoring keys and whitespace do not change a digest in a fresh project.
     const reordered = Object.fromEntries(Object.entries(contract).reverse());
-    writeFileSync(f.source, JSON.stringify(reordered));
-    assert.equal(exercise([cli, "init", study], f.coding).status, 0);
-    assert.equal(registerContract(study, f.source, { cwd: f.coding }).digest, enrolled.digest);
+    writeFileSync(join(f.coding, sourceName), JSON.stringify(reordered));
+    const other = { cwd: f.coding };
+    initStudy(study, other);
+    assert.equal(approveSource(other).digest, enrolled.digest);
     writeJson(f.source, { ...contract, mode: "exploratory" });
-    rejectCommand(f, "revision-conflict", "register", study, f.source);
-    assert.deepEqual(f.run("export", study), enrolled);
+    assert.throws(() => approveSource(f.options), { code: "revision-conflict" });
+    assert.deepEqual(exportContract(study, undefined, f.options), enrolled);
 });
 
 test("transfers reviewed trapezoids once, with inert code, units and variant accounting", (t) => {
     const f = fixture(t);
     const { bundle, packet, digest } = codingPacket(f, ["singular", "deferred"]);
-    const first = f.run("import", study, bundle);
+    const first = importBundle(study, bundle, f.options);
     assert.equal(first.status, "imported");
     const admitted = loadStudy(study, f.options);
     assert.equal(admitted.digest, digest);
@@ -342,12 +345,15 @@ test("transfers reviewed trapezoids once, with inert code, units and variant acc
         sha256: sha256(inputBytes),
     });
     assert.equal(admitted.result.variants[1].outcomes[0].status, "inconclusive");
-    assert.deepEqual(f.run("status", study).variants, [
-        { id: "quadratic", status: "completed" },
-        { id: "constant", status: "completed" },
-        { id: "singular", status: "failed" },
-        { id: "deferred", status: "not-tested" },
-    ]);
+    assert.deepEqual(
+        loadStudy(study, f.options).result.variants.map(({ id, status }) => ({ id, status })),
+        [
+            { id: "quadratic", status: "completed" },
+            { id: "constant", status: "completed" },
+            { id: "singular", status: "failed" },
+            { id: "deferred", status: "not-tested" },
+        ],
+    );
     for (const project of [f.paper, f.coding]) {
         assert.ok(!existsSync(join(project, "fixture-executed")));
     }
@@ -362,18 +368,18 @@ test("transfers reviewed trapezoids once, with inert code, units and variant acc
         join(bundle, "result.json"),
         JSON.stringify(Object.fromEntries(Object.entries(packet).reverse())),
     );
-    assert.deepEqual(f.run("import", study, bundle), { ...first, status: "duplicate" });
+    assert.deepEqual(importBundle(study, bundle, f.options), { ...first, status: "duplicate" });
     assert.deepEqual(paths.map((path) => statSync(path, { bigint: true }).mtimeNs), mtimes);
     assert.deepEqual(readdirSync(join(f.directory, "results")), ["1"]);
 
     const conflicting = structuredClone(packet);
     conflicting.run.deviations.push("Changed run provenance");
     writeJson(join(bundle, "result.json"), conflicting);
-    rejectCommand(f, "result-conflict", "import", study, bundle);
+    assert.throws(() => importBundle(study, bundle, f.options), { code: "result-conflict" });
     assert.equal(loadStudy(study, f.options).resultDigest, first.digest);
     writeJson(join(bundle, "result.json"), packet);
     writeFileSync(join(bundle, "artifacts/data/observed.json"), "{}");
-    rejectCommand(f, "artifact-digest", "import", study, bundle);
+    assert.throws(() => importBundle(study, bundle, f.options), { code: "artifact-digest" });
     assert.equal(loadStudy(study, f.options).resultDigest, first.digest);
 });
 
@@ -383,15 +389,15 @@ test("new explicit exploratory revision preserves prediction and excludes stale 
     const accepted = importBundle(study, bundle, f.options);
     const next = { ...structuredClone(contract), revision: 2, parentDigest: digest };
     writeJson(f.source, next);
-    rejectCommand(f, "exploratory-required", "register", study, f.source);
+    assert.throws(() => approveSource(f.options), { code: "exploratory-required" });
     next.mode = "exploratory";
     next.hypotheses[0].expectedOutcome = "Explore the error at other panel counts";
     const exploratory = f.register(next);
     assert.notEqual(exploratory.digest, digest);
-    assert.equal(f.run("export", study).contract.mode, "exploratory");
-    assert.deepEqual(f.run("export", study, "1"), { contract, digest });
+    assert.equal(exportContract(study, undefined, f.options).contract.mode, "exploratory");
+    assert.deepEqual(exportContract(study, 1, f.options), { contract, digest });
     assert.equal(loadStudy(study, { ...f.options, revision: 1 }).resultDigest, accepted.digest);
-    rejectCommand(f, "stale-contract", "import", study, bundle);
+    assert.throws(() => importBundle(study, bundle, f.options), { code: "stale-contract" });
     assert.equal(loadStudy(study, f.options).result, null);
     assert.deepEqual(readdirSync(join(f.directory, "results")), ["1"]);
 });
@@ -541,13 +547,13 @@ test("import rejects measurements rounded by JSON parsing but accepts equivalent
         const changed = original.replace(`"${field}":${value},`, `"${field}":${lossy},`);
         assert.notEqual(changed, original);
         writeFileSync(manifest, writeOutput(changed));
-        rejectCommand(f, "invalid-result", "import", study, bundle);
+        assert.throws(() => importBundle(study, bundle, f.options), { code: "invalid-result" });
 
         const result = writeOutput(original);
         const changedResult = result.replace(`"value":${value},`, `"value":${lossy},`);
         assert.notEqual(changedResult, result);
         writeFileSync(manifest, changedResult);
-        rejectCommand(f, "invalid-json", "import", study, bundle);
+        assert.throws(() => importBundle(study, bundle, f.options), { code: "invalid-json" });
     }
     assert.deepEqual(readdirSync(join(f.directory, "results")), []);
 
@@ -558,7 +564,7 @@ test("import rejects measurements rounded by JSON parsing but accepts equivalent
             .replace("\"error-two\":0,", "\"error-two\":-0.00e+2,"),
     );
     writeFileSync(manifest, result.replace("\"value\":1,", "\"value\":1e0,"));
-    assert.equal(f.run("import", study, bundle).status, "imported");
+    assert.equal(importBundle(study, bundle, f.options).status, "imported");
     assert.deepEqual(loadStudy(study, f.options).result, packet);
 });
 
@@ -571,15 +577,13 @@ test("overlapping criteria cannot borrow another check's evidence for an applica
         variantIds: ["constant", "quadratic"],
     });
     const { bundle, packet } = codingPacket(f, [], contract);
-    const rejected = f.command("import", study, bundle);
-    assert.equal(rejected.status, 1, rejected.stdout);
-    assert.equal(JSON.parse(rejected.stderr).code, "invalid-review");
+    assert.throws(() => importBundle(study, bundle, f.options), { code: "invalid-review" });
     assert.equal(loadStudy(study, f.options).result, null);
     assert.deepEqual(readdirSync(join(f.directory, "results")), []);
 
     packet.review.checks[2].evidence.push(packet.review.checks[0].evidence[0]);
     writeJson(join(bundle, "result.json"), packet);
-    assert.equal(f.run("import", study, bundle).status, "imported");
+    assert.equal(importBundle(study, bundle, f.options).status, "imported");
 });
 
 test("measurements cannot use a prediction from the approved input or a byte-identical copy", (t) => {
@@ -595,7 +599,7 @@ test("measurements cannot use a prediction from the approved input or a byte-ide
         };
         attempt.review.checks[0].evidence[0] = pointer;
         writeJson(manifest, attempt);
-        rejectCommand(f, "invalid-result", "import", study, bundle);
+        assert.throws(() => importBundle(study, bundle, f.options), { code: "invalid-result" });
         assert.equal(loadStudy(study, f.options).result, null);
     }
 
@@ -611,7 +615,7 @@ test("measurements cannot use a prediction from the approved input or a byte-ide
     rejectPrediction(copied, { ...prediction, artifactId: "copied-input" });
 
     writeJson(manifest, packet);
-    assert.equal(f.run("import", study, bundle).status, "imported");
+    assert.equal(importBundle(study, bundle, f.options).status, "imported");
 });
 
 test("each applicable check needs its own matching output disposition", (t) => {
@@ -629,39 +633,42 @@ test("each applicable check needs its own matching output disposition", (t) => {
         const attempt = structuredClone(packet);
         attempt.review.checks.at(-1).evidence[0].locator = locator;
         writeJson(manifest, attempt);
-        rejectCommand(f, "invalid-review", "import", study, bundle);
+        assert.throws(() => importBundle(study, bundle, f.options), { code: "invalid-review" });
         assert.equal(loadStudy(study, f.options).result, null);
     }
     for (const mismatch of [{ status: "not-tested" }, { reason: "Wrong reason" }]) {
         const attempt = structuredClone(packet);
         Object.assign(attempt.variants.find(({ id }) => id === "singular"), mismatch);
         writeJson(manifest, attempt);
-        rejectCommand(f, "invalid-review", "import", study, bundle);
+        assert.throws(() => importBundle(study, bundle, f.options), { code: "invalid-review" });
     }
     writeJson(manifest, packet);
-    assert.equal(f.run("import", study, bundle).status, "imported");
+    assert.equal(importBundle(study, bundle, f.options).status, "imported");
 });
 
 test("a complete disposition-only run accounts for variants without observations", (t) => {
     const f = fixture(t);
     const extraVariants = ["singular", "deferred"];
     const { bundle } = codingPacket(f, extraVariants, approvedContract(extraVariants, false));
-    assert.equal(f.run("import", study, bundle).status, "imported");
-    assert.deepEqual(f.run("status", study).variants, [
-        { id: "singular", status: "failed" },
-        { id: "deferred", status: "not-tested" },
-    ]);
+    assert.equal(importBundle(study, bundle, f.options).status, "imported");
+    assert.deepEqual(
+        loadStudy(study, f.options).result.variants.map(({ id, status }) => ({ id, status })),
+        [
+            { id: "singular", status: "failed" },
+            { id: "deferred", status: "not-tested" },
+        ],
+    );
     const { result } = loadStudy(study, f.options);
     assert.deepEqual(result.variants.flatMap(({ measurements = [] }) => measurements), []);
-    const quality = f.run("quality", study);
-    assert.deepEqual(quality.variantCounts, {
+    const report = quality(study, f.options);
+    assert.deepEqual(report.variantCounts, {
         completed: 0,
         failed: 1,
         "not-tested": 1,
         unrecorded: 0,
     });
-    assert.equal(quality.metrics.variantAccounting.numerator, 2);
-    assert.equal(quality.metrics.variantAccounting.denominator, 2);
+    assert.equal(report.metrics.variantAccounting.numerator, 2);
+    assert.equal(report.metrics.variantAccounting.denominator, 2);
 });
 
 test("distinguishes failed runs from interrupted publication and re-verifies admitted disk state", (t) => {
@@ -677,13 +684,13 @@ test("distinguishes failed runs from interrupted publication and re-verifies adm
             contractDigest,
             run: { status, reason: "No observation" },
         });
-        rejectCommand(f, `${status}-run`, "import", study, bundle);
+        assert.throws(() => importBundle(study, bundle, f.options), { code: `${status}-run` });
         assert.equal(loadStudy(study, f.options).result, null);
     }
     rmSync(manifest);
-    rejectCommand(f, "missing-file", "import", study, bundle);
+    assert.throws(() => importBundle(study, bundle, f.options), { code: "missing-file" });
     writeFileSync(manifest, " ".repeat(256 * 1024 + 1));
-    rejectCommand(f, "size-limit", "import", study, bundle);
+    assert.throws(() => importBundle(study, bundle, f.options), { code: "size-limit" });
     assert.deepEqual(readdirSync(join(f.directory, "results")), []);
     // A prior interrupted writer's private staging directory is not an admitted result.
     const stage = join(f.directory, "results", ".stage-interrupted");

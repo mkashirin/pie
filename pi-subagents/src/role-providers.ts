@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { type Configuration, type Definition, isSpecialistProfile, ROLE_NAME } from "./config.ts";
+import { type Configuration, type Definition, normalizeRole, ROLE_NAME } from "./config.ts";
 
 // The public wire shapes and channel names are specified in docs/role-providers.md.
 const DISCOVER = "pi-subagents:role-providers:discover";
@@ -73,9 +73,10 @@ function definitions(value: unknown, namespace: string): Definition[] {
     if (!roles?.length) throw new Error("roles must be a nonempty array");
     const seen = new Set<string>();
     return roles.map((role) => {
-        if (!hasFields(role, ["name", "description", "profile", "prompt", "maxTools"])) {
+        const fields = ["name", "description", "profile", "prompt", "maxTools"];
+        if (!hasFields(role, fields) && !hasFields(role, [...fields, "reportKind"])) {
             throw new Error(
-                "invalid role fields; expected name, description, profile, prompt and maxTools",
+                "invalid role fields; expected name, description, profile, prompt, maxTools and optional reportKind",
             );
         }
         const name = dataField(role, "name");
@@ -87,7 +88,10 @@ function definitions(value: unknown, namespace: string): Definition[] {
             throw new Error("invalid or duplicate local role name");
         }
         seen.add(name);
-        if (!isSpecialistProfile(profile)) throw new Error("invalid specialist profile");
+        const policy = normalizeRole(profile, dataField(role, "reportKind"));
+        if (!policy || policy.profile === "master") {
+            throw new Error("invalid specialist profile/report kind");
+        }
         if (
             typeof description !== "string" || !description.trim()
             || typeof prompt !== "string" || !prompt.trim()
@@ -100,9 +104,9 @@ function definitions(value: unknown, namespace: string): Definition[] {
         return {
             name: `${namespace}:${name}`,
             description,
-            profile,
+            ...policy,
             prompt,
-            core: "", // The runtime already supplies the bundled profile core.
+            core: "", // The runtime supplies the bundled core for the report kind or worker profile.
             maxTools,
             source: `role provider ${namespace}`,
         };

@@ -7,27 +7,29 @@ export const ARTIFACT_LIMIT = 8 * 1024 * 1024;
 export const BUNDLE_LIMIT = 32 * 1024 * 1024;
 
 export class ResearchLoopError extends Error {
-    constructor(code, message) {
+    readonly code: string;
+
+    constructor(code: string, message: string) {
         super(message);
         this.name = "ResearchLoopError";
         this.code = code;
     }
 }
 
-export function requireThat(condition, code, message) {
+export function requireThat(condition: unknown, code: string, message: string): asserts condition {
     if (!condition) throw new ResearchLoopError(code, message);
 }
 
-export function inspect(path) {
+export function inspect(path: string) {
     return lstatSync(path, { throwIfNoEntry: false });
 }
 
-export function directory(path) {
+export function directory(path: string) {
     requireThat(inspect(path)?.isDirectory(), "unsafe-path", `Not a real directory: ${path}`);
     return path;
 }
 
-export function portablePath(value) {
+export function portablePath(value: unknown) {
     const segment = /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,79}$/;
     requireThat(
         typeof value === "string" && value.length <= 240
@@ -44,14 +46,14 @@ export function portablePath(value) {
 }
 
 // Read only regular files in real directories; bound the actual read, not only the stat.
-export function readBytes(root, relative, limit) {
+export function readBytes(root: string, relative: string, limit: number) {
     const parts = portablePath(relative).split("/");
     let path = directory(root);
     for (const part of parts.slice(0, -1)) path = directory(join(path, part));
-    return readRegularFile(join(path, parts.at(-1)), relative, limit);
+    return readRegularFile(join(path, parts[parts.length - 1]), relative, limit);
 }
 
-export function readRegularFile(path, relative, limit) {
+export function readRegularFile(path: string, relative: string, limit: number) {
     const expected = inspect(path);
     requireThat(expected, "missing-file", `Missing file: ${relative}`);
     requireThat(expected.isFile(), "unsafe-path", `Not a regular file: ${relative}`);
@@ -86,9 +88,10 @@ export function readRegularFile(path, relative, limit) {
     }
 }
 
-function decimalParts(token) {
+function decimalParts(token: string): [string, number] {
+    // Tokens come from the JSON parser or the shortest decimal for a finite Number.
     const [, sign, whole, fraction = "", exponent = "0"] =
-        /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token);
+        /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(token)!;
     const digits = (whole + fraction).replace(/^0+/, "");
     if (!digits) return ["0", 0];
     let end = digits.length;
@@ -98,7 +101,7 @@ function decimalParts(token) {
     return [sign + digits.slice(0, end), Number(exponent) - fraction.length + digits.length - end];
 }
 
-export function matchesDecimalToken(token, value) {
+export function matchesDecimalToken(token: string, value: number) {
     if (!Number.isFinite(value)) return false;
     const canonical = String(value);
     if (token === canonical) return true;
@@ -107,15 +110,27 @@ export function matchesDecimalToken(token, value) {
     return digits === expectedDigits && exponent === expectedExponent;
 }
 
-export function parseJson(bytes, label, sourceNumbers) {
+export type SourceNumbers = WeakMap<object, Map<string, string>>;
+
+export function parseJson(
+    bytes: Uint8Array,
+    label: string,
+    sourceNumbers?: SourceNumbers,
+): unknown {
     try {
         return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes), function(
-            key,
-            value,
-            context,
+            this: object,
+            key: string,
+            value: unknown,
+            context?: { source: string },
         ) {
             if (typeof value !== "number") return value;
-            const token = context.source;
+            const token = context?.source;
+            requireThat(
+                token !== undefined,
+                "invalid-json",
+                `Missing JSON number source: ${label}`,
+            );
             if (!sourceNumbers) {
                 requireThat(
                     matchesDecimalToken(token, value),
@@ -124,8 +139,9 @@ export function parseJson(bytes, label, sourceNumbers) {
                 );
             } else if (token !== String(value)) {
                 // Canonical tokens are already represented exactly by the projected value.
-                if (!sourceNumbers.has(this)) sourceNumbers.set(this, new Map());
-                sourceNumbers.get(this).set(key, token);
+                const tokens = sourceNumbers.get(this) ?? new Map<string, string>();
+                tokens.set(key, token);
+                sourceNumbers.set(this, tokens);
             }
             return value;
         });
@@ -135,35 +151,63 @@ export function parseJson(bytes, label, sourceNumbers) {
     }
 }
 
-export function readJson(root, relative, limit = JSON_LIMIT) {
+export function readJson(root: string, relative: string, limit = JSON_LIMIT) {
     return parseJson(readBytes(root, relative, limit), relative);
 }
 
-function canonical(value) {
+function canonical(value: unknown): string {
     if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
     if (value !== null && typeof value === "object") {
         return `{${
             Object.keys(value).sort().map((key) =>
-                `${JSON.stringify(key)}:${canonical(value[key])}`
+                `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`
             ).join(",")
         }}`;
     }
     return JSON.stringify(value);
 }
 
-export function sha256(bytes) {
+export function sha256(bytes: string | Uint8Array) {
     return createHash("sha256").update(bytes).digest("hex");
 }
 
-export function jsonDigest(value) {
+export function jsonDigest(value: unknown) {
     return sha256(canonical(value));
 }
 
-export function schema(code) {
-    function check(condition, message) {
+export interface ResearchSchema {
+    check(condition: unknown, message: string): asserts condition;
+    shape<K extends string>(
+        value: unknown,
+        keys: readonly K[],
+        label: string,
+    ): asserts value is Record<K, unknown>;
+    list(value: unknown, label: string, min?: number, max?: number): unknown[];
+    text(value: unknown, label: string): asserts value is string;
+    id(value: unknown, label: string): asserts value is string;
+    hash(value: unknown, label: string): asserts value is string;
+    integer(value: unknown, label: string, min?: number): asserts value is number;
+    index<K extends string, T extends Record<K, string>>(
+        items: readonly T[],
+        key: K,
+        label: string,
+    ): Map<string, T>;
+    references(
+        values: unknown,
+        known: ReadonlyMap<string, unknown>,
+        label: string,
+    ): asserts values is string[];
+}
+
+export function schema(code: string): ResearchSchema {
+    function check(condition: unknown, message: string): asserts condition {
         requireThat(condition, code, message);
     }
-    function shape(value, keys, label) {
+    function shape<K extends string>(
+        value: unknown,
+        keys: readonly K[],
+        label: string,
+    ): asserts value is Record<K, unknown> {
         check(
             value !== null && typeof value === "object" && !Array.isArray(value),
             `${label}: expected an object`,
@@ -174,46 +218,55 @@ export function schema(code) {
             `${label}: expected fields ${keys.join(", ")}`,
         );
     }
-    function list(value, label, min = 0, max = 128) {
+    function list(value: unknown, label: string, min = 0, max = 128): unknown[] {
         check(
             Array.isArray(value) && value.length >= min && value.length <= max,
             `${label}: expected ${min}–${max} entries`,
         );
         return value;
     }
-    function text(value, label) {
+    function text(value: unknown, label: string): asserts value is string {
         check(
             typeof value === "string" && value.length <= 4000 && value.trim().length > 0,
             `${label}: expected nonempty text (at most 4000 characters)`,
         );
     }
-    function id(value, label) {
+    function id(value: unknown, label: string): asserts value is string {
         check(
             typeof value === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(value),
             `${label}: expected a lowercase identifier`,
         );
     }
-    function hash(value, label) {
+    function hash(value: unknown, label: string): asserts value is string {
         check(
             typeof value === "string" && /^[a-f0-9]{64}$/.test(value),
             `${label}: expected a SHA-256 digest`,
         );
     }
-    function integer(value, label, min = 1) {
+    function integer(value: unknown, label: string, min = 1): asserts value is number {
         check(
-            Number.isSafeInteger(value) && value >= min,
+            typeof value === "number" && Number.isSafeInteger(value) && value >= min,
             `${label}: expected an integer >= ${min}`,
         );
     }
-    function index(items, key, label) {
+    function index<K extends string, T extends Record<K, string>>(
+        items: readonly T[],
+        key: K,
+        label: string,
+    ) {
         const byId = new Map(items.map((item) => [item[key], item]));
         check(byId.size === items.length, `${label}: duplicate ${key}`);
         return byId;
     }
-    function references(values, known, label) {
-        list(values, label, 1);
+    function references(
+        values: unknown,
+        known: ReadonlyMap<string, unknown>,
+        label: string,
+    ): asserts values is string[] {
+        const entries = list(values, label, 1);
         check(
-            new Set(values).size === values.length && values.every((id) => known.has(id)),
+            new Set(entries).size === entries.length
+                && entries.every((id) => typeof id === "string" && known.has(id)),
             `${label}: duplicate or unknown reference`,
         );
     }

@@ -943,7 +943,7 @@ export class HelixEditor extends CustomEditor {
 export default function(pi: ExtensionAPI) {
     let active: HelixEditor | undefined;
     let generation = 0;
-    pi.registerCommand("hem", {
+    pi.registerCommand("helix-editor", {
         description: "Helix editor help",
         handler: (_args, ctx) => {
             ctx.ui.notify(

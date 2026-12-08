@@ -291,6 +291,24 @@ test("text routes enforce trust and exact approval, and report real imported evi
     assert.match(report, /Variants: completed 1 · failed 0 · not-tested 0 · unrecorded 0/);
     assert.match(report, /- empty-assertion-inventory/);
     assert.match(report, /- figure:totals/);
+    assert.ok(!existsSync(join(paper, "review.json")));
+    await sci.expect("quality --report ../review.json", /not a portable relative path/i, "error");
+    await sci.expect(`quality --report ${studyDir}/review.json`, /outside research-loop/, "error");
+    assert.ok(!existsSync(join(paper, studyDir, "review.json")));
+    symlinkSync(coding, join(paper, "outside"), "dir");
+    await sci.expect("quality --report outside/review.json", /not a real directory/i, "error");
+    assert.ok(!existsSync(join(coding, "review.json")));
+    await sci.expect("quality --report linked.json", /EEXIST/, "error");
+    await sci.expect("quality --report review.json", /full report: review\.json/);
+    const reportPath = join(paper, "review.json");
+    const saved = readJson(reportPath);
+    assert.equal(saved.revision, 1);
+    assert.equal(saved.status, "blocked/partial");
+    assert.ok(saved.blockers.includes("figure:totals"));
+    assert.deepEqual(saved.inventory.issues, ["missing-review"]);
+    assert.match(saved.inventory.reviewDigest, /^[a-f0-9]{64}$/u);
+    await sci.expect("quality --report review.json", /EEXIST/, "error");
+    assert.deepEqual(readJson(reportPath), saved);
     await sci.expect(
         "draft",
         /no Subagents role-provider status.*v1-compatible.*\/reload/,
@@ -650,7 +668,7 @@ test("Pi SDK commissions one coding stage and dispatches a scoped worker and rev
     assert.equal(results.length, 2);
     assert.ok(results.every((result) => !result.isError && result.details.results.length === 1));
     const [worker, reviewer] = results.map((result) => result.details.results[0]);
-    assert.deepEqual([worker.profile, reviewer.profile], ["worker", "reviewer"]);
+    assert.deepEqual([worker.profile, reviewer.profile], ["worker", "validator"]);
     assert.deepEqual([worker.status, reviewer.status], ["complete", "complete"]);
     assert.deepEqual(worker.acceptance, acceptance);
     assert.deepEqual(worker.writePaths, []);
@@ -812,7 +830,7 @@ test("Pi SDK dispatches Sci's three qualified draft roles and rebuilds discovery
             const lastUser = context.messages.findLast((message) => message.role === "user");
             if (contentText(lastUser?.content ?? []) === "Request a forbidden editor tool") {
                 if (context.messages.at(-1)?.role !== "toolResult") {
-                    // The reviewer profile permits explicit execution, but this role allows only read.
+                    // Code review permits explicit execution, but this role allows only read.
                     return call("subagents_run", {
                         tasks: [{
                             agent: draftRoles[2],
@@ -883,9 +901,10 @@ test("Pi SDK dispatches Sci's three qualified draft roles and rebuilds discovery
     assert.deepEqual(ledger.map(({ agent, profile, status }) => [agent, profile, status]), [
         [draftRoles[0], "worker", "complete"],
         [draftRoles[1], "worker", "complete"],
-        [draftRoles[2], "reviewer", "complete"],
+        [draftRoles[2], "validator", "complete"],
     ]);
     const [writer, visualizer, editor] = ledger;
+    assert.equal(editor.reportKind, "review");
     assert.deepEqual([writer.acceptance, visualizer.acceptance], acceptance);
     assert.deepEqual(ledger.map(({ writePaths }) => writePaths), [writerPaths, [outputs[1]], []]);
     assert.deepEqual(visualizer.inputs, [writer.id]);
@@ -907,6 +926,12 @@ test("Pi SDK dispatches Sci's three qualified draft roles and rebuilds discovery
     }
     assert.deepEqual(outputs.map((path) => readFileSync(join(paper, path), "utf8")), contents);
 
+    await session.prompt("/sci quality --report draft-review.json");
+    const quality = readJson(join(paper, "draft-review.json"));
+    assert.equal(quality.status, "draft-available");
+    assert.equal(quality.variantCounts.completed, 1);
+    assert.deepEqual(runLedger(sessionManager).map(({ id }) => id), ledger.map(({ id }) => id));
+
     await sci.reload([subagentsEntry, sciEntry]);
     const listed = await listSpecialists(session);
     for (const role of draftRoles) assert.ok(listed.includes(role), listed);
@@ -922,10 +947,56 @@ test("Pi SDK dispatches Sci's three qualified draft roles and rebuilds discovery
 
     await sci.reload([subagentsEntry]);
     const withoutSci = await listSpecialists(session);
-    assert.match(withoutSci, /reviewer \[reviewer\]/);
+    assert.match(withoutSci, /reviewer \[validator\]/);
     assert.doesNotMatch(withoutSci, /pi-sci:/);
     assert.deepEqual(runLedger(sessionManager), ledger);
     assert.deepEqual(sci.errors, []);
+});
+
+test("Pi SDK loads Sci role metadata and tool limits from packaged Markdown", async (t) => {
+    const { dir, paper } = projects(t);
+    const copy = join(dir, "sci-copy");
+    mkdirSync(copy);
+    for (const path of ["index.ts", "package.json", "src", "agents"]) {
+        cpSync(join(packageDir, path), join(copy, path), { recursive: true });
+    }
+    symlinkSync(join(packageDir, "..", "node_modules"), join(copy, "node_modules"), "dir");
+    const editor = join(copy, "agents", "editor.md");
+    const definition = `---
+name: editor
+description: Inspect only through the internal report tool
+profile: validator
+reportKind: review
+maxTools: []
+---
+
+Report only what the task supplies.
+`;
+    writeFileSync(editor, definition);
+    const entry = join(copy, "index.ts");
+    const { session, reload } = await openSdk(t, {
+        dir,
+        cwd: paper,
+        extensionPaths: [entry, subagentsEntry],
+        respond() {
+            throw new Error("Role inspection must not request a model");
+        },
+    });
+    assert.match(
+        await listSpecialists(session),
+        /pi-sci:editor \[validator\] - Inspect only through the internal report tool/,
+    );
+    await session.prompt("/subagents tools pi-sci:editor");
+    assert.match(
+        session.messages.at(-1).content,
+        /read: read - read is outside pi-sci:editor's provider tool maximum/,
+    );
+
+    writeFileSync(editor, definition.replace("maxTools: []", "allowTools: [read]"));
+    await reload([entry, subagentsEntry]);
+    const rejected = await listSpecialists(session);
+    assert.match(rejected, /Role provider pi-sci rejected:.*maxTools/);
+    assert.doesNotMatch(rejected, /pi-sci:editor/);
 });
 
 test(
@@ -990,7 +1061,7 @@ test(
         await blocked(/Role provider pi-sci rejected:.*duplicate namespace.*\/reload/);
         const listed = await listSpecialists(session);
         assert.match(listed, /Role provider pi-sci rejected:.*duplicate namespace/);
-        assert.match(listed, /reviewer \[reviewer\]/);
+        assert.match(listed, /reviewer \[validator\]/);
         assert.doesNotMatch(listed, /pi-sci:(writer|visualizer|editor|other)/);
         assert.deepEqual(runLedger(sessionManager), []);
         assert.deepEqual(sci.errors, []);

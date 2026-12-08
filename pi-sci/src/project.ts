@@ -1,6 +1,6 @@
-import { realpathSync } from "node:fs";
+import { realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { validateContract } from "./research/contract.mjs";
+import { validateContract } from "./contract.ts";
 import {
     directory,
     inspect,
@@ -8,10 +8,11 @@ import {
     jsonDigest,
     portablePath,
     readJson,
+    type ResearchSchema,
     schema,
-} from "./research/io.mjs";
-import { quality } from "./research/quality.mjs";
-import { loadStudy } from "./research/study.mjs";
+} from "./io.ts";
+import { quality } from "./quality.ts";
+import { loadStudy, STUDY_STORAGE, validateStudyId } from "./study.ts";
 
 export type Selection = { kind: "paper"; study: string } | {
     kind: "coding";
@@ -19,20 +20,14 @@ export type Selection = { kind: "paper"; study: string } | {
     digest: string;
 };
 
-export function studyId(value: string) {
-    schema("invalid-study").id(value, "study ID");
-    return portablePath(value) as string;
-}
-
 export function localDirectory(cwd: string, value: string) {
-    const path = portablePath(value) as string;
+    const path = portablePath(value);
     let target = realpathSync(cwd);
     for (const part of path.split("/")) target = directory(join(target, part));
     return target;
 }
 
-const STUDY_STORAGE = "research-loop";
-const receiptSchema = schema("invalid-receipt");
+const receiptSchema: ResearchSchema = schema("invalid-receipt");
 
 export function readReceipt(cwd: string, path: string, expected?: string) {
     const root = realpathSync(cwd);
@@ -45,7 +40,7 @@ export function readReceipt(cwd: string, path: string, expected?: string) {
         expected === undefined || digest === expected,
         "Selected receipt changed; review and attach it again",
     );
-    const study = studyId(contract.studyId);
+    const study = validateStudyId(contract.studyId);
     // readJson validated a portable, symlink-free path below the canonical cwd. Check only
     // its ancestors in the trusted, quiescent workspace; this is not a filesystem sandbox.
     for (let workspace = dirname(join(root, path));; workspace = dirname(workspace)) {
@@ -64,7 +59,7 @@ export function readReceipt(cwd: string, path: string, expected?: string) {
         );
         if (dirname(workspace) === workspace) break;
     }
-    return { study, revision: Number(contract.revision), digest };
+    return { study, revision: contract.revision, digest };
 }
 
 export const studyPath = (study: string) => `${STUDY_STORAGE}/${study}`;
@@ -90,11 +85,9 @@ export function paperStatus(study: string, cwd: string) {
                 `Artifact directory: ${result}/artifacts`,
             );
             const ids = new Set(state.result.run.outputArtifactIds);
-            const outputs = state.result.artifacts.filter(({ id }: { id: string }) => ids.has(id));
+            const outputs = state.result.artifacts.filter(({ id }) => ids.has(id));
             lines.push(
-                ...outputs.slice(0, 12).map(({ path }: { path: string }) =>
-                    `Output: ${result}/artifacts/${path}`
-                ),
+                ...outputs.slice(0, 12).map(({ path }) => `Output: ${result}/artifacts/${path}`),
             );
             if (outputs.length > 12) {
                 lines.push(`${outputs.length - 12} more outputs in the result envelope`);
@@ -104,6 +97,20 @@ export function paperStatus(study: string, cwd: string) {
     if (!state.result) lines.push("Usable result: none for the current revision");
     lines.push(`Draft / review locations: ${root}/draft.md · ${root}/quality.json`);
     return lines;
+}
+
+export function saveQualityReport(study: string, cwd: string, destination: string) {
+    const path = portablePath(destination);
+    if (path.split("/", 1)[0].toLowerCase() === STUDY_STORAGE) {
+        throw new Error("Save the quality report outside research-loop study storage");
+    }
+    const parent = dirname(path);
+    const target = parent === "." ? realpathSync(cwd) : localDirectory(cwd, parent);
+    const report = quality(study, { cwd });
+    writeFileSync(join(target, basename(path)), `${JSON.stringify(report, null, 2)}\n`, {
+        flag: "wx",
+    });
+    return [`Quality: ${report.status} · full report: ${path}`];
 }
 
 export function qualityStatus(study: string, cwd: string) {
@@ -122,8 +129,6 @@ export function qualityStatus(study: string, cwd: string) {
         }`,
         `Blockers: ${report.blockers.length}`,
         ...report.blockers.slice(0, 20).map((blocker) => `- ${blocker}`),
-        ...(report.blockers.length > 20
-            ? ["More blockers are available in the offline CLI quality report."]
-            : []),
+        "Full report: /sci quality --report <new-report.json>",
     ];
 }

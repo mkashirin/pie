@@ -86,7 +86,13 @@ function packedFiles(workspace) {
     return JSON.parse(result.stdout)[0].files.map((file) => file.path);
 }
 
-const sciEntrypointSources = ["index.ts", "src/project.ts", "src/roles.ts", "src/stages.ts"];
+const sciSources = [
+    "index.ts",
+    ...["bundle", "contract", "io", "project", "quality", "roles", "stages", "study"].map(
+        (name) => `src/${name}.ts`,
+    ),
+];
+const sciRolePrompts = ["writer", "visualizer", "editor"].map((name) => `agents/${name}.md`);
 
 test("source-only shared package and root bundle pack the typed runtime closure", () => {
     const files = packedFiles("@pi-extensions/pi-kit");
@@ -136,7 +142,9 @@ test("source-only shared package and root bundle pack the typed runtime closure"
     for (const workspace of manifest.workspaces) {
         assert.ok(bundle.includes(`${workspace}/package.json`), workspace);
     }
-    for (const path of sciEntrypointSources) assert.ok(bundle.includes(`pi-sci/${path}`), path);
+    for (const path of [...sciSources, ...sciRolePrompts]) {
+        assert.ok(bundle.includes(`pi-sci/${path}`), path);
+    }
 });
 
 test("pi-lang-serv packs its Pi entrypoint and linked reference", () => {
@@ -158,21 +166,20 @@ test("standalone Subagents packs its runtime and wire contract without Sci roles
     ) {
         assert.ok(files.includes(path), path);
     }
-    for (const name of ["writer", "visualizer", "editor"]) {
-        assert.ok(!files.includes(`agents/${name}.md`), name);
-    }
+    for (const path of sciRolePrompts) assert.ok(!files.includes(path), path);
     assert.doesNotMatch(
         readFileSync(new URL("pi-sci/src/roles.ts", root), "utf8"),
         /from\s+["'][^"']*pi-subagents/u,
     );
 });
 
-test("pi-sci packs its extension, offline CLI, research modules, and workflow docs", () => {
+test("pi-sci packs its TypeScript extension, research modules, and workflow docs", () => {
     const files = packedFiles("pi-sci");
-    for (const path of sciEntrypointSources) assert.ok(files.includes(path), path);
-    for (const name of ["cli", "bundle", "contract", "io", "quality", "study"]) {
-        assert.ok(files.includes(`src/research/${name}.mjs`), name);
-    }
+    assert.deepEqual(
+        files.filter((path) => path === "index.ts" || path.startsWith("src/")).sort(),
+        [...sciSources].sort(),
+    );
+    for (const path of sciRolePrompts) assert.ok(files.includes(path), path);
     for (const name of ["transfer", "quality", "verification", "workflow"]) {
         assert.ok(files.includes(`docs/${name}.md`), name);
     }

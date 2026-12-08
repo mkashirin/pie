@@ -4,11 +4,11 @@ Six extensions for [Pi](https://pi.dev/), loaded directly from TypeScript.
 
 | Extension                                 | Start here           | What it adds                                                    |
 | ----------------------------------------- | -------------------- | --------------------------------------------------------------- |
-| [Helix Editor](pi-helix-editor/README.md) | `/hem`               | Modal editing, multiple selections, and registers in the prompt |
+| [Helix Editor](pi-helix-editor/README.md) | `/helix-editor`      | Modal editing, multiple selections, and registers in the prompt |
 | [Subagents](pi-subagents/README.md)       | `/subagents`         | Specialist delegation and independent review                    |
 | [OpenAI Multi](pi-openai-multi/README.md) | `/openai-accounts`   | Explicit selection among ChatGPT accounts                       |
 | [OpenAI Web](pi-openai-web/README.md)     | `/openai-web status` | Web search and public-page text extraction                      |
-| [Lang Serv](pi-lang-serv/README.md)       | `/lsp status`        | Language-server diagnostics and single-file fix previews        |
+| [Lang Serv](pi-lang-serv/README.md)       | `/lang-serv status`  | Language-server diagnostics and single-file fix previews        |
 | [Plan](pi-plan/README.md)                 | `/plan`              | Interactive planning and implementation handoff                 |
 
 ## Install
@@ -27,7 +27,7 @@ methods, and loading the [bundled skills](docs/installation.md#using-skills).
 
 **Upgrading?** Update explicit `--extension` paths to `pi-helix-editor/`, `pi-subagents/`, and
 `pi-lang-serv/`. Rename any existing Lang Serv configuration to `pi-lang-serv.json` before
-reloading. `/hem`, `/subagents`, and `/lsp` are unchanged.
+reloading. Use `/helix-editor` for editor help and `/lang-serv status` for language-server setup.
 
 ## Develop
 

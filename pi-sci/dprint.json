@@ -24,7 +24,8 @@
         "tests/**/*.mjs",
         "*.json",
         "README.md",
-        "docs/**/*.md"
+        "docs/**/*.md",
+        "agents/**/*.md"
     ],
     "excludes": ["node_modules", "package-lock.json"],
     "plugins": [

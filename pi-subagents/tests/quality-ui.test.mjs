@@ -503,6 +503,7 @@ test("unrelated, unlinked, stale, incomplete and non-independent passes cannot r
         ...["worker", "scout", "researcher", "research-validator"].map(
             (profile) => [profile, { profile }],
         ),
+        ["worker with an incompatible report kind", { profile: "worker", reportKind: "review" }],
         ["mutating reviewer", { changed: true }],
         ["uncertain shell", { uncertainShell: true }],
         ["no inspection", { toolActivity: [] }],

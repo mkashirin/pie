@@ -190,18 +190,22 @@ cover payload isolation, snapshot reuse, headless behavior and serialization.
 | Researcher | `researcher`         | Gather and ground claims in sources         | read/search               |
 | Worker     | `worker`             | Scoped implementation and verification      | read/search/write/execute |
 | Worker     | `gardener`           | Optional behavior-preserving cleanup        | read/search/write/execute |
+| Worker     | `designer`           | Implement UI or extract a design system     | read/search/write/execute |
 | Validator  | `reviewer`           | Independent inspection and checks, no fixes | read/search/execute       |
 | Validator  | `research-validator` | Independently fact-check claims             | read/search               |
 | Master     | `master`             | Foreground conversation and synthesis       | read/search/delegate      |
 
-Groups organize the settings menu, agent list and specialist descriptions. They are derived from
-profiles, not permission settings or dispatch names. Gardener uses the `worker` profile. Custom
-agents appear in the group for their profile. Only `master` can use the foreground profile.
+The profile is the group shown in the settings menu, agent list, and run metadata. Dispatch still
+uses agent names. `scout` and `researcher` share the `researcher` profile; `worker`, `gardener` and
+`designer` share `worker`; `reviewer` and `research-validator` share `validator`. Only `master` can
+use the foreground profile. The separate report kind keeps reconnaissance, research, code review,
+and fact-checking rules distinct.
 
 Workers inherit permitted active direct parent tools; other specialists inherit only such tools
-classified as read. A reviewer may explicitly request a permitted, execute-classified tool in
-`task.tools` and runs exclusively if it does. Delegation/control is always blocked in children.
-Allow/deny and the role ceiling apply to both inheritance and explicit selection.
+classified as read. A validator doing code review may explicitly request a permitted execute tool
+in `task.tools` and runs exclusively if it does. Fact-checking validators cannot execute commands.
+Delegation/control is always blocked in children. Allow/deny and the role ceiling apply to both
+inheritance and explicit selection.
 
 Known Pi and Lens readers, read-only LSP operations and OpenAI search/page tools are reads. Known
 edit/shell/control/delegation primitives cannot be reclassified as reads. Argument-dependent LSP
@@ -250,6 +254,34 @@ Broad LSP mutation cannot guarantee affected paths and is denied for scoped work
 unfamiliar extension side effects cannot be comprehensively constrained. The queue isolates
 cooperating children only; it does not freeze Git or lock out the foreground, other Pi processes or
 external edits.
+
+## Delegating to Designer
+
+Use `designer` for a scoped UI change that should follow the project's `DESIGN.md`, or explicitly
+ask it to extract a [Google Labs DESIGN.md](https://github.com/google-labs-code/design.md) from
+existing components and styles. Supply the relevant paths as context; scope writes to the files
+that actually need to change. For example:
+
+```json
+{
+    "tasks": [{
+        "agent": "designer",
+        "task": "Show an error when the signup email is invalid.",
+        "context": "Use DESIGN.md and the form controls in src/components/forms/.",
+        "writePaths": ["src/signup/EmailField.tsx"],
+        "acceptance": [{
+            "id": "invalid-email",
+            "assertion": "An invalid email shows an error using the existing form control and semantic error token."
+        }]
+    }]
+}
+```
+
+For implementation, an absent or ambiguous design file calls for foreground direction. A missing
+token or component calls for a proposal, not a substitute. Return the decision to Designer before
+dependent edits. These are prompt instructions, not runtime checks. Review the settled run against
+its criteria as with any Worker. External html.to.design review is optional; a successful import
+alone is not evidence that anyone inspected the result.
 
 ## Gardener and context requests
 
@@ -404,18 +436,38 @@ definition → session shared default → project shared default → user shared
 provenance. Provider roles use qualified `namespace:name` assignment keys and an additional hard
 [provider tool maximum](role-providers.md#assignments-and-dispatch).
 
-Markdown definitions remain bare-only. Definitions merge by name: bundled [agents/](../agents) →
+### Markdown agent definitions
+
+Subagents and [Sci](../../pi-sci/agents/) use the same format: YAML frontmatter with `name`,
+`description`, `profile`, and an optional `reportKind`, followed by a nonblank Markdown prompt.
+Keep instructions in the body, not in a frontmatter field.
+
+Subagents' local definitions use bare names and merge by name: bundled [agents/](../agents) →
 `<agent-dir>/pi-subagents/agents/*.md` → trusted `<cwd>/.pi/pi-subagents/agents/*.md`. In each
 scope, `pi-openai-subagents/agents/` is read only if the new `agents/` directory is absent. Copy or
 move legacy definitions before introducing a new directory for the same scope. Duplicate names in a
 directory, unknown fields and invalid profiles are rejected. Custom names require an explicit
-profile; built-in names keep their profiles and core instructions.
+profile; built-in names keep their profiles, report kinds, and core instructions. Local files can
+supply `model`, `thinking`, `allowTools`, and `denyTools` as assignment defaults. A packaged
+[provider definition](role-providers.md#discovery) instead declares its required hard `maxTools`
+list; local assignments can narrow that limit but cannot replace it.
+
+`designer` is a built-in bare name. An existing user or trusted-project `designer` with `profile:
+worker` supplements the bundled Designer core. If your custom Designer uses another profile, rename
+the role and update its assignments and dispatches; the loader rejects the profile change.
+
+For `researcher`, `reportKind` defaults to `research` (requires an owned search and claims); use
+`inspection` for reconnaissance. For `validator`, it defaults to `review` (linked verification);
+use `fact-check` for independent source validation. `worker` and `master` have no `reportKind`.
+Previously saved profiles `scout`, `reviewer`, and `research-validator` are read as their new
+profile and original report kind without rewriting files or sessions.
 
 ```markdown
 ---
 name: api-scout
 description: Inspect public API compatibility
-profile: scout
+profile: researcher
+reportKind: inspection
 model: openai/<installed-model-id>
 thinking: medium
 allowTools: [read, grep, module_report, read_symbol]

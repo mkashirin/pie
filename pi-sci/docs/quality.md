@@ -1,10 +1,12 @@
 # Draft, figures and quality records (v1)
 
 In the paper project, place optional `draft.md` and `quality.json` in `research-loop/<study-id>/`.
-The human or a suitably authorized scoped worker runs `node "$CLI" quality <study-id>` from the
-paper project (see [CLI invocation](transfer.md)). It prints JSON; it does not edit, approve or
-render anything. Use local, inspectable copies of cited sources as permitted. Without writes,
-return a proposed draft and record gaps in chat.
+In the trusted Pi paper session, attach the study and run `/sci quality` for a summary or `/sci
+quality --report <new-report.json>` for the full JSON report. The output path is relative to the
+project, outside `research-loop/`. Its parent directory must already exist; Sci will not overwrite
+an existing path or follow a symlink. These commands do not change the study, approve anything, or
+render figures. Use local, inspectable copies of cited sources as permitted. Without writes, return
+a proposed draft and record gaps in chat.
 
 ## Draft and assertion bindings
 
@@ -26,7 +28,7 @@ reads at 32 MiB total.
 
 - `inventory`: `{requiredFigures, review}`. List required figure IDs. Independently inventory all
   material assertions, including captions. The `completeness` review binds draft bytes, assertion
-  IDs and spans, and required figure IDs; the CLI can't detect every omitted claim.
+  IDs and spans, and required figure IDs; Sci cannot detect every omitted claim.
 - `sources`: `[{id, workId, version, origin, path}]`. Use a work ID for citations, a source ID for
   an inspected version/file. Record real origin/version; don't treat retrieval summaries as primary
   evidence. Source bytes are hashed.
@@ -83,11 +85,11 @@ establish the reduction.
 Each figure is `{id, kind, editable, rendered, caption, assertionIds, data, review}`. `editable`
 and `rendered` are distinct paths (even ignoring case) to nonempty local files. Keep them inert:
 e.g. plain editable plot data/design and a static SVG/PNG rendering, no active file code, scripts,
-external loads or macros. The CLI binds bytes, not file type or visual fidelity. Compare the
-rendering with the editable source and prose at intended reading size. `caption` is a span
-containing exactly its own `[[figure:id]]` marker and its linked current assertion spans; include
-at least one caption assertion. Keep figures referenced/inventoried by ID; unbound markers or
-missing required figures block readiness.
+external loads or macros. Sci binds bytes, not file type or visual fidelity. Compare the rendering
+with the editable source and prose at intended reading size. `caption` is a span containing exactly
+its own `[[figure:id]]` marker and its linked current assertion spans; include at least one caption
+assertion. Keep figures referenced/inventoried by ID; unbound markers or missing required figures
+block readiness.
 
 - `kind: "plot"`: `data: {x, y, series}`. Axes are `{label, unit}`; `y.unit` is an exact
   observation unit; `x.unit` is `null` for categorical x or an exact observation unit for numeric
@@ -105,14 +107,14 @@ missing required figures block readiness.
 ## Record reviews in dependency order
 
 A review is `null` or `{by, digest, findings: {<check>: {verdict, reason}}}`. Start with `null`,
-run `quality` and use the emitted `reviewDigest` for the exact item inspected. Write actual
-independent judgments with reasons: `pass`, `fail`, or `contradicted`. Leave a missing judgment
-unapproved; don't copy Pi run verdicts mechanically into these domain records (e.g. Pi
-`insufficient` is not a quality enum). Assertion reviewer `by` must differ from its `author`;
-independence for other items is a workflow obligation. The read-only editor supplies findings; the
-human or authorized scoped worker records them with original attribution. Record all applicable
-keys, even an uncertainty check that passes because a reasoned explanation shows no interval is
-applicable.
+export a fresh report with `/sci quality --report` and use its `reviewDigest` for the exact item
+inspected. Write actual independent judgments with reasons: `pass`, `fail`, or `contradicted`.
+Leave a missing judgment unapproved; don't copy Pi run verdicts mechanically into these domain
+records (e.g. Pi `insufficient` is not a quality enum). Assertion reviewer `by` must differ from
+its `author`; independence for other items is a workflow obligation. The read-only editor supplies
+findings; the human or authorized scoped worker records them with original attribution. Record all
+applicable keys, even an uncertainty check that passes because a reasoned explanation shows no
+interval is applicable.
 
 1. Review and save the inventory (`completeness`), assertions (`support`) and reference set
    (`reference-set`).
@@ -158,8 +160,8 @@ values as N/A (not a passing requirement), retain all blockers and do not averag
 
 `draft-available` is a nonempty draft without `quality.json`; `blocked/partial` means no draft or
 unresolved required checks in attempted review; `ready-for-human-review` means no required packet
-blockers, not publication approval. CLI process success means it produced a report; inspect
-`status` and `blockers`. Malformed packets can fail with a diagnostic instead of a report.
+blockers, not publication approval. A saved report can still contain blockers; inspect `status` and
+`blockers`. Malformed packets can fail with a diagnostic instead of a report.
 
 See the
 [runnable manuscript and packet authoring fixture](../tests/research-loop-quality.test.mjs#L207-L471)

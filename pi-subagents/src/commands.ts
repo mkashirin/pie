@@ -147,10 +147,10 @@ export async function command(
             const child = d.profile !== "master";
             const { capability, reason } = policyDecision(config, mode.settings, d, t, child);
             const denial = child
-                ? specialistToolDenial(d.profile, capability, t.name, true)
+                ? specialistToolDenial(d, capability, t.name, true)
                 : undefined;
             const access = !available ? "not callable" : reason ?? denial ?? (
-                d.profile === "reviewer" && capability === "execute"
+                d.reportKind === "review" && capability === "execute"
                     ? "explicit task.tools only (exclusive review)"
                     : child && t.exposure !== "direct"
                     ? "explicit task.tools only"

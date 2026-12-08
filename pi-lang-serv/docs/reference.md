@@ -46,8 +46,9 @@ case-sensitive, adding a leading dot if absent. Example timing overrides:
 
 [`src/command.ts`](../src/command.ts) resolves executables against PATH or configured relative
 paths without shell evaluation. Windows command shims use cross-spawn. Install missing executables
-yourself or change the configured command. `/lsp [status]` reports configuration and availability
-without starting servers; it does not prove that a server will initialize successfully.
+yourself or change the configured command. `/lang-serv [status]` reports configuration and
+availability without starting servers; it does not prove that a server will initialize
+successfully.
 
 Project configuration can execute arbitrary local programs. Trust it only after inspection. Servers
 run with local permissions, may inspect project files, and can launch their own subprocesses. No
@@ -132,8 +133,8 @@ separately from Lang Serv behavior. Test real configured servers and terminal re
 Point explicit registrations and package filters to `pi-lang-serv/index.ts`. Remove other LSP
 provider registrations so only one provider loads. If your existing configuration uses a different
 filename, rename it to `pi-lang-serv.json` in the same directory without changing its contents.
-Reload Pi and run `/lsp status` to confirm the selected file. Check diagnostics on a small project
-before enabling writes.
+Reload Pi and run `/lang-serv status` to confirm the selected file. Check diagnostics on a small
+project before enabling writes.
 
 To roll back, disable the bundle's `pi-lang-serv/index.ts` entrypoint, restore your previous LSP
 provider registration, and rename the configuration back if the old provider requires it. Reload

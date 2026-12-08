@@ -69,6 +69,7 @@ test("fixed role ceilings, inheritance subsets and deny precedence", async (t) =
     const worker = e.config.definitions.get("worker");
     const scout = e.config.definitions.get("scout");
     const reviewer = e.config.definitions.get("reviewer");
+    const factChecker = e.config.definitions.get("research-validator");
     const session = { agents: { worker: { allowTools: ["read", "bash"], denyTools: ["bash"] } } };
 
     const decision = (d, name, args) =>
@@ -78,17 +79,20 @@ test("fixed role ceilings, inheritance subsets and deny precedence", async (t) =
     assert.match(decision(worker, "bash").reason, /denied/);
     assert.match(decision(worker, "edit").reason, /allow subset/);
     assert.match(decision(scout, "bash").reason, /cannot use execute/);
+    assert.equal(reviewer.profile, "validator");
+    assert.equal(factChecker.profile, "validator");
+    assert.match(decision(factChecker, "bash").reason, /cannot use execute/);
     assert.equal(decision(reviewer, "bash").reason, undefined); // ceiling permits explicit execution
     assert.match(
-        policies.specialistToolDenial("reviewer", "execute", "bash", false),
+        policies.specialistToolDenial(reviewer, "execute", "bash", false),
         /explicit task.tools/,
     );
-    assert.equal(policies.specialistToolDenial("reviewer", "execute", "bash", true), undefined);
+    assert.equal(policies.specialistToolDenial(reviewer, "execute", "bash", true), undefined);
     assert.match(
-        policies.specialistToolDenial("reviewer", "unknown", "mystery", true),
+        policies.specialistToolDenial(reviewer, "unknown", "mystery", true),
         /classify a trusted reader/,
     );
-    assert.equal(policies.specialistToolDenial("worker", "unknown", "mystery", false), undefined);
+    assert.equal(policies.specialistToolDenial(worker, "unknown", "mystery", false), undefined);
     assert.match(decision(reviewer, "edit").reason, /cannot use write/);
     assert.match(decision(worker, "subagents_run").reason, /cannot use delegate/);
     assert.equal(decision(scout, "mystery").capability, "unknown");
@@ -110,6 +114,33 @@ test("fixed role ceilings, inheritance subsets and deny precedence", async (t) =
     assert.equal(policies.classify(tool("lsp_fix"), {}, { write: false }), "read");
     assert.equal(policies.classify(tool("lsp_fix"), { lsp_fix: "read" }, { write: true }), "write");
 });
+test("provider fact-checking roles cannot execute under the validator profile", async (t) => {
+    const h = await harness(t, { tools: [tool("read"), tool("bash")] });
+    h.pi.events.on("pi-subagents:role-providers:discover", ({ respond }) => {
+        respond({
+            version: 1,
+            namespace: "fixture",
+            roles: [{
+                name: "fact-checker",
+                description: "Verify evidence independently",
+                profile: "validator",
+                reportKind: "fact-check",
+                prompt: "Check the evidence.",
+                maxTools: ["read", "bash"],
+            }],
+        });
+    });
+    await h.command("reload");
+    await h.command("tools fixture:fact-checker");
+    assert.match(h.messages.at(-1).content, /fixture:fact-checker \(validator\)/);
+    assert.match(h.messages.at(-1).content, /bash: execute - .*cannot use execute/);
+    const denied = await h.execute("subagents_run", {
+        tasks: [{ agent: "fixture:fact-checker", task: "Verify", tools: ["bash"] }],
+    });
+    assert.equal(denied.isError, true);
+    assert.match(denied.result.content[0].text, /cannot use execute/);
+});
+
 test("qualified overrides are explicit and cannot widen a provider maximum", async (t) => {
     const h = await harness(t);
     const file = join(h.agentDir, "pi-subagents.json");

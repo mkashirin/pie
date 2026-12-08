@@ -21,6 +21,11 @@ standalone refactoring task—not a mandatory stage. Honor requests to use or sk
 relevant worker/scout IDs, project style/naming constraints and check commands; preserve the agreed
 scope.
 
+Choose Designer when a scoped UI change depends on the project's design system or when asked to
+extract that system. Supply the design and component paths and observable criteria. Designer is
+optional, not a stage for every UI change. Bring missing-token or component proposals back to the
+foreground for a decision before dispatching dependent work.
+
 contextRequests means unfinished work. Assess the missing context, dispatch a scoped scout when
 appropriate, then retry the same agent with the original task, acceptance and writePaths, plus
 request, scout and relevant worker IDs in inputs. Do not retry blindly, fabricate context, or loop

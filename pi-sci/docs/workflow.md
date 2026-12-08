@@ -10,11 +10,11 @@ execution. Confirm which study and revision to resume if unclear. Read the
 The workflow does not grant tool access or change permissions, settings, accounts, or sessions. It
 is not an execution sandbox. Use `subagents_run` only if already callable under the current policy;
 if unavailable, stop that stage or return proposed work, not simulated independent reviews. No
-direct foreground shell or writes when policy forbids them. The human or a suitably authorized
-scoped `worker` runs the CLI; the foreground does not acquire shell. Keep study state, optional
-working drafts and optional saved exports local to the project, never the extension installation or
-user-global settings. Get consent before sharing unpublished material externally. Do not execute
-transferred code; execute only approved code in a trusted, suitably isolated workspace.
+direct foreground shell or writes when policy forbids them. The human runs the packet commands in
+Pi; the foreground does not acquire shell. Keep study state, optional working drafts and optional
+saved reports local to the project, never the extension installation or user-global settings. Get
+consent before sharing unpublished material externally. Do not execute transferred code; execute
+only approved code in a trusted, suitably isolated workspace.
 
 ## Using `/sci`
 
@@ -39,7 +39,11 @@ stages after errors. Address any startup error first, then check `/sci status` a
 to commission again.
 
 `/sci draft` also requires a fresh status from one compatible Subagents runtime confirming
-`pi-sci:writer`, `pi-sci:visualizer`, and `pi-sci:editor`. If missing, check `/subagents list`, the
+`pi-sci:writer`, `pi-sci:visualizer`, and `pi-sci:editor`. Their definitions live in
+[agents/](../agents/) and use the same
+[Markdown format as Subagents](../../pi-subagents/docs/reference.md#markdown-agent-definitions).
+The writer and visualizer use `worker`; the editor uses `validator` with `maxTools: [read]`. If
+missing, check `/subagents list`, the
 [local loading instructions](../../docs/installation.md#opt-in-research-workflow), and Pi's load
 diagnostics before retrying. Research and coding execution use generic Subagents roles.
 
@@ -49,15 +53,16 @@ There are no bare aliases for Sci roles. To keep a previous per-agent model, thi
 assignment, edit the `agents` key in the relevant user or trusted-project `pi-subagents.json` (for
 example, move `agents.writer` to `agents["pi-sci:writer"]`); similarly qualify `visualizer` and
 `editor`. Keep a bare assignment if it belongs to a separate local Markdown definition. Run
-`/subagents reload` after file edits, or use Pi `/reload` after package changes. Reapply session
-choices explicitly with `/subagents model|thinking|tools pi-sci:writer …` (using one verb and the
-appropriate role); add `--save` only to save a user default. Check effective settings with
-`/subagents models` and `/subagents tools pi-sci:writer`.
+`/subagents reload` after editing assignment files. Use Pi `/reload` after editing the packaged Sci
+role definitions. Reapply session choices explicitly with `/subagents model|thinking|tools
+pi-sci:writer …` (using one verb and the appropriate role); add `--save` only to save a user
+default. Check effective settings with `/subagents models` and `/subagents tools pi-sci:writer`.
 
 Nothing rewrites settings, Markdown definitions, or old session entries on load. Bare assignments
 without matching definitions remain unused; recorded reports keep their original names and run IDs.
-Provider prompts live in Sci, not in project Markdown; project files cannot provide or replace
-qualified roles. Draft records, packets, and other study files still live in their own workspaces.
+Sci supplies its packaged role definitions through Subagents' provider protocol; project Markdown
+cannot provide or replace qualified roles. Draft records, packets, and other study files still live
+in their own workspaces.
 
 ## Study stages
 
@@ -113,7 +118,7 @@ qualified roles. Draft records, packets, and other study files still live in the
    limits, actual evidence/revision and optional draft/figure paths. Use `draft-available` for an
    unreviewed draft, `blocked/partial` when review or workflow cannot finish, and
    `ready-for-human-review` only when required checks and human workflow gates are satisfied. Show
-   why and where to resume after any stop. The CLI status is a packet check, not scientific or
+   why and where to resume after any stop. The quality status is a packet check, not scientific or
    publication approval. Give the human the audit report and an exact sentence/figure → hypothesis
    → reviewed output trace to inspect before approving anything further.
 

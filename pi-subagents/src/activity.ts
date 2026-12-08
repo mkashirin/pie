@@ -1,5 +1,5 @@
 import { inlineText as compactText, sanitizeDisplayText } from "@pi-extensions/pi-kit";
-import type { Profile } from "./config.ts";
+import { normalizeRole, type Profile, type ReportKind } from "./config.ts";
 
 export type ActivityStage = "pending" | "running" | "succeeded" | "failed" | "blocked";
 export interface ActivityPreview {
@@ -27,7 +27,9 @@ export function activityPreview(
     args: unknown,
     stage: ActivityStage,
     targets: readonly string[] = [],
+    reportKind?: ReportKind,
 ): ActivityPreview {
+    const kind = normalizeRole(profile, reportKind)?.reportKind;
     const v = object(args);
     const path = bounded(v.path ?? v.file_path ?? v.file);
     let action = "tool";
@@ -59,11 +61,13 @@ export function activityPreview(
                 focus += ` | +${v.edits.length - 1} replacements`;
             }
         } else snippet("+", v.content);
-    } else if (["bash", "powershell"].includes(tool) && ["worker", "reviewer"].includes(profile)) {
-        action = profile === "reviewer" ? "verification command" : "command";
+    } else if (
+        ["bash", "powershell"].includes(tool) && (profile === "worker" || kind === "review")
+    ) {
+        action = kind === "review" ? "verification command" : "command";
         focus = bounded(v.command);
     } else if (tool === "openai_search") {
-        action = profile === "research-validator"
+        action = kind === "fact-check"
             ? "independent validation search"
             : "source search";
         const queries = Array.isArray(v.queries) ? v.queries : [];
@@ -73,7 +77,7 @@ export function activityPreview(
         action = "source action";
         focus = [bounded(v.action ?? v.operation), bounded(v.url)].filter(Boolean).join(" | ");
     } else if (tool === "read") {
-        action = profile === "reviewer" ? "inspection" : "read focus";
+        action = kind === "review" ? "inspection" : "read focus";
         focus = path;
         const line = (value: unknown) =>
             typeof value === "number" && Number.isSafeInteger(value) && value > 0
@@ -97,13 +101,13 @@ export function activityPreview(
             "ast_grep_outline",
         ].includes(tool)
     ) {
-        action = profile === "reviewer" ? "inspection" : "symbol focus";
+        action = kind === "review" ? "inspection" : "symbol focus";
         focus = [bounded(v.operation), path, bounded(v.symbol ?? v.symbolName ?? v.name)].filter(
             Boolean,
         ).join(" | ");
         if (typeof v.line === "number") focus += `:${v.line}`;
     }
-    if (profile === "research-validator") {
+    if (kind === "fact-check") {
         action = `validate | ${action}`;
         if (targets.length) focus = `target ${bounded(targets[0], 80)} | ${focus}`;
     }

@@ -28,7 +28,7 @@ test("each trusted scope prefers the new settings and falls back only when absen
 
     const trusted = await cfg.loadConfiguration(e.agentDir, e.cwd, true);
     assert.equal(cfg.limits(trusted).maxTurns, 42);
-    assert.equal(trusted.definitions.size, 7);
+    assert.equal(trusted.definitions.size, 8);
     await json(e.agentDir, canonical, { default: { model: "other/family/model" } });
     const untrusted = await cfg.loadConfiguration(e.agentDir, e.cwd, false);
     assert.equal(cfg.assignmentFor(untrusted, {}, "worker").ref, "other/family/model");
@@ -83,8 +83,8 @@ test("master loads legacy assignments, definitions, session entries and commands
             { group, agents },
         ) => [group, agents.map(({ name }) => name)]),
         [
-            ["researcher", ["scout", "finder", "researcher"]],
-            ["worker", ["worker", "gardener"]],
+            ["researcher", ["scout", "researcher", "finder"]],
+            ["worker", ["worker", "gardener", "designer"]],
             ["validator", ["reviewer", "research-validator"]],
             ["master", ["master"]],
         ],
@@ -150,11 +150,13 @@ test("definition layers respect project trust and preserve builtin profiles and 
     }
     const user = await cfg.loadConfiguration(e.agentDir, e.cwd, false);
     assert.equal(user.definitions.get("worker").prompt, "layer 0");
-    assert.equal(user.definitions.get("custom").profile, "scout");
+    assert.equal(user.definitions.get("custom").profile, "researcher");
+    assert.equal(user.definitions.get("custom").reportKind, "inspection");
     const c = await cfg.loadConfiguration(e.agentDir, e.cwd, true);
     assert.equal(c.definitions.get("worker").prompt, "layer 1");
     assert.match(c.definitions.get("worker").core, /Implement the assigned task/);
     assert.equal(c.definitions.get("custom").profile, "researcher");
+    assert.equal(c.definitions.get("custom").reportKind, "research");
     assert.equal(c.definitions.get("custom").core, "");
     await writeFile(join(dirs[1], "custom.md"), markdown("custom", undefined, "missing"));
     await assert.rejects(cfg.loadConfiguration(e.agentDir, e.cwd, true), /profile/);
@@ -166,6 +168,62 @@ test("definition layers respect project trust and preserve builtin profiles and 
     await writeFile(join(dirs[1], "worker.md"), markdown("worker", "scout", "invalid"));
     await assert.rejects(cfg.loadConfiguration(e.agentDir, e.cwd, true), /profile/);
 });
+test("built-in names share group profiles without sharing report requirements", async (t) => {
+    const e = await environment(t);
+    const dir = join(e.agentDir, "pi-subagents/agents");
+    await mkdir(dir, { recursive: true });
+    const builtin = join(dir, "scout.md");
+    await writeFile(builtin, markdown("scout", "researcher", "Custom reconnaissance."));
+    const { definitions } = await cfg.loadConfiguration(e.agentDir, e.cwd, false);
+    assert.deepEqual(
+        [
+            "scout",
+            "researcher",
+            "worker",
+            "gardener",
+            "designer",
+            "reviewer",
+            "research-validator",
+            "master",
+        ]
+            .map((name) => {
+                const { profile, reportKind } = definitions.get(name);
+                return [profile, reportKind];
+            }),
+        [
+            ["researcher", "inspection"],
+            ["researcher", "research"],
+            ["worker", undefined],
+            ["worker", undefined],
+            ["worker", undefined],
+            ["validator", "review"],
+            ["validator", "fact-check"],
+            ["master", undefined],
+        ],
+    );
+    await writeFile(
+        builtin,
+        markdown("scout", "researcher", "Wrong report kind.")
+            .replace("profile: researcher\n", "profile: researcher\nreportKind: research\n"),
+    );
+    await assert.rejects(cfg.loadConfiguration(e.agentDir, e.cwd, false), /changed base profile/);
+});
+
+test("local Designer guidance supplements the bundled core but cannot change profile", async (t) => {
+    const e = await environment(t);
+    const dir = join(e.agentDir, "pi-subagents/agents");
+    await mkdir(dir, { recursive: true });
+    const path = join(dir, "designer.md");
+    const local = "Prefer the project form library.";
+    await writeFile(path, markdown("designer", "worker", local));
+    const { definitions } = await cfg.loadConfiguration(e.agentDir, e.cwd, false);
+    const designer = definitions.get("designer");
+    assert.equal(designer.prompt, local);
+    assert.match(designer.core, /DESIGN\.md/);
+    await writeFile(path, markdown("designer", "validator", local));
+    await assert.rejects(cfg.loadConfiguration(e.agentDir, e.cwd, false), /changed base profile/);
+});
+
 test("qualified assignment keys do not let Markdown define provider roles", async (t) => {
     const e = await environment(t);
     const project = join(e.cwd, ".pi");

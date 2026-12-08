@@ -3,7 +3,12 @@ import { type Static, Type } from "typebox";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { randomUUID } from "node:crypto";
 import type { ActivityPreview } from "./activity.ts";
-import { migrateAgentNames, type Profile, type SessionSettings } from "./config.ts";
+import {
+    migrateAgentNames,
+    normalizeRole,
+    type RolePolicy,
+    type SessionSettings,
+} from "./config.ts";
 import { isSearchPacket } from "./search-packet.ts";
 
 const CriterionId = Type.String({
@@ -83,10 +88,9 @@ export interface Evidence {
     inspection: "search" | "page-action";
 }
 export type RunStatus = "queued" | "running" | "complete" | "incomplete" | "failed" | "cancelled";
-export interface RunResult {
+export interface RunResult extends RolePolicy {
     id: string;
     agent: string;
-    profile: Profile;
     model: string;
     thinking: string;
     normalization?: string;
@@ -307,7 +311,14 @@ export class Ledger {
     }
 
     putRun(run: RunResult) {
-        this.runs.set(run.id, run);
+        const role = normalizeRole(run.profile, run.reportKind);
+        // Keep live run identity and leave persisted entries untouched.
+        const profile = role?.profile ?? run.profile;
+        const reportKind = role?.reportKind;
+        const record = profile === run.profile && reportKind === run.reportKind
+            ? run
+            : { ...run, profile, reportKind };
+        this.runs.set(run.id, record);
         this.revision = Math.max(this.revision, run.revision);
         for (const e of run.evidence) this.evidence.set(e.id, e);
     }
@@ -336,11 +347,11 @@ export class Ledger {
         const runs = [...this.runs.values()];
         const positions = new Map(runs.map((r, index) => [r.id, index]));
         const reviewers = runs.filter((r) =>
-            r.profile === "reviewer" && independentReport(r) && r.report?.verification.length
+            r.reportKind === "review" && independentReport(r) && r.report?.verification.length
             && r.toolActivity.some((t) => !t.isError && ["read", "execute"].includes(t.capability))
         );
         const validators = runs.filter((r) =>
-            r.profile === "research-validator" && independentReport(r)
+            r.reportKind === "fact-check" && independentReport(r)
             && r.evidence.some((e) => e.owner === r.id && successfulSearch(e))
         );
 
@@ -379,7 +390,7 @@ export class Ledger {
                 const negative = negativeCheckKind(c.verdict);
                 if (c.criterion !== undefined || targetRun?.acceptance) {
                     if (
-                        r.profile !== "reviewer" || !targetRun?.acceptance?.some((a) =>
+                        r.reportKind !== "review" || !targetRun?.acceptance?.some((a) =>
                             a.id === c.criterion
                         )
                         || r.id === c.target || !r.inputs.includes(c.target)
@@ -495,14 +506,14 @@ export class Ledger {
                 }
             }
             if (
-                r.profile === "researcher"
+                r.reportKind === "research"
                 && !covered(r.id, validators, [
                     "supported",
                     "contradicted",
                     "insufficient-evidence",
                 ])
             ) gaps.push(`Independent research validation required for ${r.id}`);
-            const kind: CheckKind = ["researcher", "research-validator"].includes(r.profile)
+            const kind: CheckKind = r.reportKind === "research" || r.reportKind === "fact-check"
                 ? "research"
                 : "review";
             const blocking = r.report?.findings.some((f) => f.severity === "blocking")

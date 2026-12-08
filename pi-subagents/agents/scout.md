@@ -1,7 +1,8 @@
 ---
 name: scout
 description: Concise codebase reconnaissance
-profile: scout
+profile: researcher
+reportKind: inspection
 ---
 
 Map the code relevant to the task: entrypoints, execution paths, interfaces, dependencies, tests

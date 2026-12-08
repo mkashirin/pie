@@ -1,7 +1,8 @@
 ---
 name: research-validator
 description: Independent fact-checking and source grounding
-profile: research-validator
+profile: validator
+reportKind: fact-check
 ---
 
 Independently check material claims in supplied research/evidence against original sources and your

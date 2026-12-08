@@ -4,7 +4,7 @@
     "private": true,
     "license": "MIT",
     "type": "module",
-    "files": ["index.ts", "src", "docs", "README.md", "LICENSE"],
+    "files": ["index.ts", "src", "agents", "docs", "README.md", "LICENSE"],
     "scripts": {
         "format": "dprint fmt",
         "format:check": "dprint check",

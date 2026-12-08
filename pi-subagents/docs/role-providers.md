@@ -24,7 +24,7 @@ pi.events.on("pi-subagents:role-providers:discover", (data) => {
         roles: [{
             name: "inspector",
             description: "Inspect the requested local record",
-            profile: "reviewer",
+            profile: "validator",
             prompt: "Check the cited lines and report findings with exact locations.",
             maxTools: ["read"],
         }],
@@ -32,14 +32,21 @@ pi.events.on("pi-subagents:role-providers:discover", (data) => {
 });
 ```
 
-The declaration and each role are plain records of exactly the fields shown. `namespace` (provider
-ID) and each short local `name` match `[a-z][a-z0-9-]{0,63}`; use a stable, distinct namespace. The
-full role ID is `namespace:name`, case-sensitive. `roles` is a nonempty array with unique local
-names. `description` and `prompt` are nonblank strings. `profile` is `scout`, `researcher`,
-`worker`, `reviewer`, or `research-validator`; the runtime supplies its existing profile core.
-`maxTools` is a required array of distinct, nonempty tool names with no whitespace; `[]` allows no
-parent tools. Both arrays contain only dense values. No additional policy, settings, code,
-callbacks, or transport fields are accepted.
+The declaration and each role are plain records. `namespace` (provider ID) and each short local
+`name` match `[a-z][a-z0-9-]{0,63}`; use a stable, distinct namespace. The full role ID is
+`namespace:name`, case-sensitive. `roles` is a nonempty array with unique local names.
+`description` and `prompt` are nonblank strings. Use `researcher`, `worker`, or `validator` for
+`profile`. The optional `reportKind` selects `research` (default) or `inspection` for researchers,
+and `review` (default) or `fact-check` for validators. Workers omit it. The runtime supplies the
+matching bundled instructions. Older v1 declarations using role-specific profile names are still
+accepted by the updated runtime. `maxTools` is a required array of distinct, nonempty tool names
+with no whitespace; `[]` allows no parent tools. Both arrays contain only dense values. No
+additional policy, settings, code, callbacks, or transport fields are accepted.
+
+Providers such as Sci can load these fields from the shared
+[Markdown agent format](reference.md#markdown-agent-definitions): put `maxTools` in the frontmatter
+and send the Markdown body as `prompt`. Local assignment fields such as `model` and `allowTools` do
+not belong in a provider declaration.
 
 Subagents validates and copies each response at the point it is made. An invalid or incompatible
 declaration rejects its entire namespace. Two declarations claiming the same namespace reject that
@@ -83,9 +90,9 @@ old/new or bundled/standalone copies. See
 
 Use full provider IDs in `subagents_run` and `/subagents` role arguments. They are also valid in
 session, user and trusted-project `agents` assignments.
-[Field precedence](reference.md#settings-and-definitions) is unchanged; Markdown definitions remain
-bare-only. An assignment never defines a provider role. The effective allow/deny fields only narrow
-the provider maximum, which also intersects the usual profile limits, callable parent tools, host
-tool policy and mutation scopes. `agent_report` is still built into each child. Provider roles use
-the same acceptance and linked review rules as other roles of their profile. No direct dispatch API
-is provided.
+[Field precedence](reference.md#settings-and-definitions) is unchanged; user and project Markdown
+definitions remain bare-only. An assignment never defines a provider role. The effective allow/deny
+fields only narrow the provider maximum, which also intersects the usual profile limits, callable
+parent tools, host tool policy and mutation scopes. `agent_report` is still built into each child.
+Provider roles use the same acceptance and linked review rules as other roles of their profile. No
+direct dispatch API is provided.

@@ -24,7 +24,7 @@ with orchestration off. Use `/subagents status` for text help and current status
 | Group          | Agents                           | What they do                                          |
 | -------------- | -------------------------------- | ----------------------------------------------------- |
 | **Researcher** | `scout`, `researcher`            | Explore code or gather evidence                       |
-| **Worker**     | `worker`, `gardener`             | Implement or clean up a scoped change                 |
+| **Worker**     | `worker`, `gardener`, `designer` | Implement, clean up, or work on the design system     |
 | **Validator**  | `reviewer`, `research-validator` | Independently check code or research claims           |
 | **Master**     | `master`                         | Coordinate from the foreground; not a delegated agent |
 

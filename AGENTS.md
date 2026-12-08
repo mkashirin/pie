@@ -106,9 +106,10 @@ or Pi's managed installation to repair this checkout.
 - Plan: [reference](pi-plan/docs/reference.md), especially workflow/settings atomicity, TUI/RPC
   parity, numeric answers, resize/focus, and source update constraints.
 - Sci: [transfer](pi-sci/docs/transfer.md) and [quality](pi-sci/docs/quality.md) define the
-  paper-project contracts. From the bundle root, run `node --test
-  pi-sci/tests/research-loop-*.test.mjs` to exercise the real offline CLI and verify packet
-  admission and review decisions without Pi.
+  paper-project contracts. Run `npm run check --workspace pi-sci` from the bundle root to verify
+  packet admission and review decisions in the TypeScript core and command/role behavior through
+  Pi. [`pi-sci/index.ts`](pi-sci/index.ts) owns `/sci`; the TypeScript core lives directly in
+  [`pi-sci/src/`](pi-sci/src/). Preserve frozen receipts and result envelopes.
 - [Development](docs/development.md) maps gates, formatting, releases, and manual terminal checks.
   Offline checks do not prove clipboard, OAuth, live search/server, or terminal timing behavior.
 - [Installation](docs/installation.md) covers loading and skills. Follow

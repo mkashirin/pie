@@ -40,9 +40,9 @@ test("loadout advertises available specialists and unknown-tool approval require
 
     const outside = h.tools.get("subagents_run").prepareLoadout(loadout());
     const description = outside.descriptions.subagents_run;
-    assert.match(description, /researcher:\n- scout \[scout\]/);
+    assert.match(description, /researcher:\n- scout \[researcher\]/);
     assert.match(description, /worker:\n- worker \[worker\]/);
-    assert.match(description, /validator:\n- reviewer \[reviewer\]/);
+    assert.match(description, /validator:\n- reviewer \[validator\]/);
     assert.doesNotMatch(description, /^master:/m);
     assert.equal(outside.hiddenDeclarations, undefined);
     await h.command("on");
@@ -53,8 +53,8 @@ test("loadout advertises available specialists and unknown-tool approval require
     const prompt = event.systemPromptOptions.sections.subagents;
     const core = h.config.definitions.get("master").core;
     assert.equal(prompt.split(core).length - 1, 1);
-    assert.match(prompt, /- scout \[scout\]/);
-    assert.doesNotMatch(inside.descriptions.subagents_run ?? "", /- scout \[scout\]/);
+    assert.match(prompt, /- scout \[researcher\]/);
+    assert.doesNotMatch(inside.descriptions.subagents_run ?? "", /- scout \[researcher\]/);
     assert.equal(registry.mock.callCount(), 1);
     assert.match(inside.descriptions.mystery, /approval is required/);
     assert.ok(inside.hiddenDeclarations.includes("bash"));

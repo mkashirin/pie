@@ -20,7 +20,8 @@ with `typescript-language-server` on your PATH, put this in your agent directory
 }
 ```
 
-Run `/lsp status` to see the configuration and available executables without starting a server.
+Run `/lang-serv status` to check configuration and executable availability without starting
+servers.
 
 ## Use it
 

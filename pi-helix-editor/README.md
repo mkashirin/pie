@@ -6,7 +6,7 @@ regex search, and macros. Pickers, dialogs, and the external editor are unchange
 ## Start editing
 
 [Install the bundle](../README.md#install), then start Pi or run `/reload`. The prompt opens in
-insert mode. Press `Escape` for normal mode; `/hem` shows the key bindings.
+insert mode. Press `Escape` for normal mode; `/helix-editor` shows editor help.
 
 | Key                     | Action                                                        |
 | ----------------------- | ------------------------------------------------------------- |

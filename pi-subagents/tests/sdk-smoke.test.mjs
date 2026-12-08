@@ -224,7 +224,9 @@ test("installed Pi SDK: extension loading, actual parent bridges/hooks, nested i
     );
     assert.equal(result.usage.totalTokens, 20); // two children, two model turns each; no nested usage counted twice
     const beforeReload = state.restore(sessionManager.getBranch()).ledger;
-    const reviews = [...beforeReload.runs.values()].filter((r) => r.profile === "reviewer");
+    const reviews = [...beforeReload.runs.values()].filter((r) =>
+        r.profile === "validator" && r.reportKind === "review"
+    );
     assert.deepEqual(reviews.map((r) => r.status), ["complete", "complete"]);
     assert.ok(
         reviews.every((r) =>

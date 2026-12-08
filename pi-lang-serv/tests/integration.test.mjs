@@ -44,7 +44,7 @@ test("headless status omits environment and initialization values", async (t) =>
     const messages = [];
     runtime.sendMessage = (message) => messages.push(message);
     const ctx = { cwd: dir, hasUI: false, isProjectTrusted: () => true };
-    const command = loaded.commands.get("lsp");
+    const command = loaded.commands.get("lang-serv");
     await command.handler("status", ctx);
     assert.equal(messages.length, 1);
     assert.equal(messages[0].customType, "pi-lang-serv-status");
@@ -52,12 +52,12 @@ test("headless status omits environment and initialization values", async (t) =>
     assert.match(messages[0].content, /--status-argv-marker/);
     assert.doesNotMatch(messages[0].content, /env-secret-marker|init-secret-marker|PRIVATE_TOKEN/);
     await command.handler("unsupported", ctx);
-    assert.match(messages[1].content, /Usage: \/lsp \[status\]/);
+    assert.match(messages[1].content, /Usage: \/lang-serv \[status\]/);
 });
 test("actual Pi factory loader registers source-native tools and status without resources", async () => {
     const { extension: loaded } = await loadLsp(process.cwd());
     assert.equal(loaded.tools.size, 2);
-    assert.ok(loaded.commands.has("lsp"));
+    assert.deepEqual([...loaded.commands.keys()], ["lang-serv"]);
     for (const name of ["lsp_diagnostics", "lsp_fix"]) {
         const registered = loaded.tools.get(name);
         const tool = registered.definition ?? registered;

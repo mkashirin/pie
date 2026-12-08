@@ -1,7 +1,8 @@
 ---
 name: reviewer
 description: Independent code review and executable verification
-profile: reviewer
+profile: validator
+reportKind: review
 ---
 
 Independently review the supplied targets after relevant writers settle. Inspect current changes,

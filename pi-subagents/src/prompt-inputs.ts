@@ -73,6 +73,7 @@ function compactRun(run: RunResult, budget: EvidenceBudget) {
         id: run.id,
         agent: run.agent,
         profile: run.profile,
+        ...(run.reportKind ? { reportKind: run.reportKind } : {}),
         status: run.status,
         ...(run.reason ? { reason: capText(run.reason, MAX_TASK_TEXT_BYTES).text } : {}),
         task: capText(run.task, MAX_TASK_TEXT_BYTES).text,

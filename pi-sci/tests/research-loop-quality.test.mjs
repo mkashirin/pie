@@ -4,11 +4,10 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { initStudy, registerContract } from "../src/research/study.mjs";
+import { quality } from "../src/quality.ts";
+import { importBundle, initStudy, inspectContractSource, registerContract } from "../src/study.ts";
 
-const cli = fileURLToPath(new URL("../src/research/cli.mjs", import.meta.url));
 const study = "trapezoid";
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const json = (path, value) => writeFileSync(path, JSON.stringify(value));
@@ -100,16 +99,6 @@ writeFileSync(output, JSON.stringify({
 writeFileSync(audit, '{"result":' + process.env.FIXTURE_CALIBRATION + '}');
 `;
     writeFileSync(join(bundle, "artifacts/script.mjs"), code);
-    function invoke(command, ...args) {
-        const p = spawnSync(process.execPath, [cli, command, study, ...args], {
-            cwd,
-            encoding: "utf8",
-            timeout: 5000,
-        });
-        assert.equal(p.status, 0, p.stderr);
-        assert.equal(p.stderr, "");
-        return JSON.parse(p.stdout);
-    }
     const plan = { ...contract, mode };
     if (sharedCriterion) {
         plan.acceptanceCriteria = [{
@@ -119,9 +108,9 @@ writeFileSync(audit, '{"result":' + process.env.FIXTURE_CALIBRATION + '}');
     }
     let entry;
     function admit(value = 0.375, calibration = calibrationJson) {
-        const source = join(cwd, "contract.json");
+        const source = "contract.json";
         json(
-            source,
+            join(cwd, source),
             entry
                 ? {
                     ...plan,
@@ -131,7 +120,8 @@ writeFileSync(audit, '{"result":' + process.env.FIXTURE_CALIBRATION + '}');
                 }
                 : plan,
         );
-        entry = registerContract(study, source, options);
+        const { digest: expectedDigest } = inspectContractSource(study, source, options);
+        entry = registerContract(study, source, { ...options, expectedDigest });
         // Vary one output at a stable invocation so the other variant keeps its review context.
         const invocation = [process.execPath, "script.mjs", "data.json", "audit.json"];
         const execution = spawnSync(invocation[0], invocation.slice(1), {
@@ -201,14 +191,14 @@ writeFileSync(audit, '{"result":' + process.env.FIXTURE_CALIBRATION + '}');
                 })),
             },
         });
-        assert.equal(invoke("import", bundle).status, "imported");
+        assert.equal(importBundle(study, bundle, options).status, "imported");
     }
     if (register) admit();
     return {
         write,
         admit,
         directory,
-        report: () => invoke("quality"),
+        report: () => quality(study, options),
         save: (packet) => json(join(directory, "quality.json"), packet),
     };
 }
@@ -480,12 +470,21 @@ const metric = (numerator, denominator, failingIds = [], revision = 1) => ({
 });
 const byId = (rows, id) => rows.find((row) => row.id === id);
 
-test("quality CLI reports dedicated ratios and passes a current reviewed draft, not publication approval", (t) => {
+test("quality report includes dedicated ratios and passes a current reviewed draft, not publication approval", (t) => {
     const f = manuscriptFixture(t);
     const report = f.report();
     assert.deepEqual(report.blockers, []);
     assert.equal(report.status, "ready-for-human-review");
     assert.equal(report.draftDigest, sha256(manuscript));
+    // Existing v1 review judgments bind the same draft and source dependencies.
+    assert.equal(
+        report.inventory.reviewDigest,
+        "e92fe8709ba92bcf17c8eeff0a6dc5efecbaf3b0b9e6f43ed9b48d0d85061e1e",
+    );
+    assert.equal(
+        byId(report.assertions, "intro").reviewDigest,
+        "9da4872db6b0796a27e513c34467d089aea43649ed788149ebf22f1373f85609",
+    );
     assert.deepEqual(report.metrics.claimSupport, metric(7, 7));
     assert.deepEqual(report.metrics.structureCoverage, metric(10, 10));
     assert.deepEqual(report.metrics.variantAccounting, metric(4, 4));

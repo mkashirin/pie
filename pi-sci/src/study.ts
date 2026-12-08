@@ -8,33 +8,44 @@ import {
     rmSync,
     writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
-import { validateResult } from "./bundle.mjs";
-import { validateContract } from "./contract.mjs";
+import { dirname, join, resolve } from "node:path";
+import { type AdmittedResult, validateResult } from "./bundle.ts";
+import { type ApprovedContract, validateContract } from "./contract.ts";
 import {
     directory,
     inspect,
     JSON_LIMIT,
     jsonDigest,
-    parseJson,
     portablePath,
     readJson,
-    readRegularFile,
     requireThat,
+    type ResearchSchema,
     schema,
-} from "./io.mjs";
+} from "./io.ts";
+
+export const STUDY_STORAGE = "research-loop";
 
 // Stored envelopes add a digest to the bounded exchange documents.
 const ENVELOPE_LIMIT = JSON_LIMIT + 128;
-const envelopeSchema = schema("invalid-storage");
-const studySchema = schema("invalid-study");
+const envelopeSchema: ResearchSchema = schema("invalid-storage");
+const studySchema: ResearchSchema = schema("invalid-study");
 
-function studyDirectory(cwd, study) {
+type Workspace = { cwd: string };
+
+export function validateStudyId(study: unknown) {
     studySchema.id(study, "study ID");
-    return join(realpathSync(cwd), "research-loop", portablePath(study));
+    return portablePath(study);
 }
 
-function existingStudy(cwd, study) {
+function errorCode(error: unknown) {
+    return error instanceof Error && "code" in error ? error.code : undefined;
+}
+
+function studyDirectory(cwd: string, study: string) {
+    return join(realpathSync(cwd), STUDY_STORAGE, validateStudyId(study));
+}
+
+function existingStudy(cwd: string, study: string) {
     const path = studyDirectory(cwd, study);
     const root = dirname(path);
     requireThat(
@@ -45,7 +56,7 @@ function existingStudy(cwd, study) {
     return directory(path);
 }
 
-function publishDirectory(target, populate) {
+function publishDirectory(target: string, populate: (stage: string) => void) {
     const stage = mkdtempSync(join(dirname(target), ".stage-"));
     try {
         populate(stage);
@@ -55,13 +66,13 @@ function publishDirectory(target, populate) {
     }
 }
 
-function withWriteLock(study, action) {
+function withWriteLock<T>(study: string, action: () => T): T {
     const lock = join(study, ".write-lock");
     try {
         mkdirSync(lock);
     } catch (error) {
         requireThat(
-            error.code !== "EEXIST",
+            errorCode(error) !== "EEXIST",
             "study-locked",
             "Study is locked by a writer; after an interruption confirm no writer remains before clearing .write-lock",
         );
@@ -74,7 +85,7 @@ function withWriteLock(study, action) {
     }
 }
 
-function writeJson(path, value) {
+function writeJson(path: string, value: unknown) {
     const body = `${JSON.stringify(value)}\n`;
     requireThat(
         Buffer.byteLength(body) <= ENVELOPE_LIMIT,
@@ -84,13 +95,13 @@ function writeJson(path, value) {
     writeFileSync(path, body, { flag: "wx" });
 }
 
-export function initStudy(study, { cwd = process.cwd() } = {}) {
+export function initStudy(study: string, { cwd }: Workspace) {
     const path = studyDirectory(cwd, study);
     const root = dirname(path);
     try {
         mkdirSync(root);
     } catch (error) {
-        if (error.code !== "EEXIST") throw error;
+        if (errorCode(error) !== "EEXIST") throw error;
     }
     directory(root);
     if (!inspect(path)) {
@@ -100,7 +111,8 @@ export function initStudy(study, { cwd = process.cwd() } = {}) {
                 mkdirSync(join(stage, "results"));
             });
         } catch (error) {
-            if (!["EEXIST", "ENOTEMPTY"].includes(error.code)) throw error;
+            const code = errorCode(error);
+            if (code !== "EEXIST" && code !== "ENOTEMPTY") throw error;
         }
     }
     directory(path);
@@ -109,11 +121,11 @@ export function initStudy(study, { cwd = process.cwd() } = {}) {
     return { directory: path };
 }
 
-function contractsAt(studyDir, study) {
+function contractsAt(studyDir: string, study: string) {
     const root = directory(join(studyDir, "contracts"));
     const revisions = readdirSync(root).filter((name) => !name.startsWith(".stage-"));
     revisions.sort((a, b) => Number(a) - Number(b));
-    const history = [];
+    const history: ApprovedContract[] = [];
     for (const [i, name] of revisions.entries()) {
         requireThat(
             name === String(i + 1),
@@ -122,20 +134,21 @@ function contractsAt(studyDir, study) {
         );
         const entry = readJson(root, `${name}/contract.json`, ENVELOPE_LIMIT);
         envelopeSchema.shape(entry, ["contract", "digest"], "approved contract envelope");
-        validateContract(entry.contract);
+        const contract = validateContract(entry.contract);
+        const digest = jsonDigest(contract);
         requireThat(
-            entry.contract.studyId === study && entry.contract.revision === i + 1
-                && entry.contract.parentDigest === (history.at(-1)?.digest ?? null)
-                && entry.digest === jsonDigest(entry.contract),
+            contract.studyId === study && contract.revision === i + 1
+                && contract.parentDigest === (history.at(-1)?.digest ?? null)
+                && entry.digest === digest,
             "contract-integrity",
             `Approved contract integrity check failed for revision ${name}`,
         );
-        history.push(entry);
+        history.push({ contract, digest });
     }
     return history;
 }
 
-function selectContract(history, revision) {
+function selectContract(history: ApprovedContract[], revision?: number) {
     if (revision === undefined) return history.at(-1) ?? null;
     studySchema.integer(revision, "revision");
     const entry = history[revision - 1];
@@ -143,27 +156,45 @@ function selectContract(history, revision) {
     return entry;
 }
 
-function resultLocation(studyDir, revision) {
+function resultLocation(studyDir: string, revision: number) {
     return join(directory(join(studyDir, "results")), String(revision));
 }
 
-function admittedResult(studyDir, entry) {
-    const empty = { result: null, resultDigest: null, resultDirectory: null, artifacts: new Map() };
+type ResultState = {
+    result: null;
+    resultDigest: null;
+    resultDirectory: null;
+    artifacts: Map<string, Buffer>;
+} | {
+    result: AdmittedResult;
+    resultDigest: string;
+    resultDirectory: string;
+    artifacts: Map<string, Buffer>;
+};
+
+function admittedResult(studyDir: string, entry: ApprovedContract | null): ResultState {
+    const empty = {
+        result: null,
+        resultDigest: null,
+        resultDirectory: null,
+        artifacts: new Map<string, Buffer>(),
+    };
     if (!entry) return empty;
     const resultDirectory = resultLocation(studyDir, entry.contract.revision);
     if (!inspect(resultDirectory)) return empty;
     const stored = readJson(resultDirectory, "result.json", ENVELOPE_LIMIT);
     envelopeSchema.shape(stored, ["result", "digest"], "admitted result envelope");
-    const artifacts = validateResult(stored.result, entry, resultDirectory);
+    const { result, artifacts } = validateResult(stored.result, entry, resultDirectory);
+    const resultDigest = jsonDigest(result);
     requireThat(
-        stored.digest === jsonDigest(stored.result),
+        stored.digest === resultDigest,
         "result-integrity",
         "Admitted result digest mismatch",
     );
-    return { result: stored.result, resultDigest: stored.digest, resultDirectory, artifacts };
+    return { result, resultDigest, resultDirectory, artifacts };
 }
 
-export function loadStudy(study, { cwd = process.cwd(), revision } = {}) {
+export function loadStudy(study: string, { cwd, revision }: Workspace & { revision?: number }) {
     const path = existingStudy(cwd, study);
     const entry = selectContract(contractsAt(path, study), revision);
     return {
@@ -174,18 +205,12 @@ export function loadStudy(study, { cwd = process.cwd(), revision } = {}) {
     };
 }
 
-export function inspectContractSource(study, source, { cwd = process.cwd(), local = false } = {}) {
-    const selected = resolve(cwd, source);
-    const contract = validateContract(
-        local ? readJson(realpathSync(cwd), source) : parseJson(
-            readRegularFile(
-                join(realpathSync(dirname(selected)), basename(selected)),
-                selected,
-                JSON_LIMIT,
-            ),
-            selected,
-        ),
-    );
+export function inspectContractSource(
+    study: string,
+    source: string,
+    { cwd }: Workspace,
+): ApprovedContract {
+    const contract = validateContract(readJson(realpathSync(cwd), source));
     requireThat(
         contract.studyId === study,
         "wrong-contract",
@@ -194,13 +219,16 @@ export function inspectContractSource(study, source, { cwd = process.cwd(), loca
     return { contract, digest: jsonDigest(contract) };
 }
 
-/** @param {{cwd?: string, local?: boolean, expectedDigest?: string}} [options] */
-export function registerContract(study, source, options = {}) {
-    const path = existingStudy(options.cwd ?? process.cwd(), study);
+export function registerContract(
+    study: string,
+    source: string,
+    options: Workspace & { expectedDigest: string },
+) {
+    const path = existingStudy(options.cwd, study);
     const entry = inspectContractSource(study, source, options);
     const { contract, digest } = entry;
     requireThat(
-        options.expectedDigest === undefined || digest === options.expectedDigest,
+        digest === options.expectedDigest,
         "approval-mismatch",
         "Contract digest changed or does not match the approved digest",
     );
@@ -229,18 +257,18 @@ export function registerContract(study, source, options = {}) {
     });
 }
 
-export function exportContract(study, revision, { cwd = process.cwd() } = {}) {
+export function exportContract(study: string, revision: number | undefined, { cwd }: Workspace) {
     const path = existingStudy(cwd, study);
     return currentContract(path, study, revision);
 }
 
-function currentContract(path, study, revision) {
+function currentContract(path: string, study: string, revision?: number) {
     const entry = selectContract(contractsAt(path, study), revision);
     requireThat(entry, "no-approved-contract", "Study has no approved contract");
     return entry;
 }
 
-function duplicateResult(studyDir, entry, digest) {
+function duplicateResult(studyDir: string, entry: ApprovedContract, digest: string) {
     const previous = admittedResult(studyDir, entry);
     if (previous.result === null) return false;
     requireThat(
@@ -251,15 +279,20 @@ function duplicateResult(studyDir, entry, digest) {
     return true;
 }
 
-export function importBundle(study, bundle, { cwd = process.cwd() } = {}) {
+export function importBundle(study: string, bundle: string, { cwd }: Workspace) {
     const path = existingStudy(cwd, study);
     const entry = currentContract(path, study);
     const bundleDir = realpathSync(directory(resolve(cwd, bundle)));
-    const result = readJson(bundleDir, "result.json");
-    const artifacts = validateResult(result, entry, bundleDir);
+    const { result, artifacts } = validateResult(
+        readJson(bundleDir, "result.json"),
+        entry,
+        bundleDir,
+    );
     const digest = jsonDigest(result);
     const revision = entry.contract.revision;
-    if (duplicateResult(path, entry, digest)) return { status: "duplicate", revision, digest };
+    if (duplicateResult(path, entry, digest)) {
+        return { status: "duplicate" as const, revision, digest };
+    }
     return withWriteLock(path, () => {
         // Recheck the approved revision after obtaining the writer lock; copy only verified bytes.
         requireThat(
@@ -267,15 +300,17 @@ export function importBundle(study, bundle, { cwd = process.cwd() } = {}) {
             "stale-contract",
             "Approved contract changed during import",
         );
-        if (duplicateResult(path, entry, digest)) return { status: "duplicate", revision, digest };
+        if (duplicateResult(path, entry, digest)) {
+            return { status: "duplicate" as const, revision, digest };
+        }
         publishDirectory(resultLocation(path, revision), (stage) => {
             for (const artifact of result.artifacts) {
                 const target = join(stage, "artifacts", artifact.path);
                 mkdirSync(dirname(target), { recursive: true });
-                writeFileSync(target, artifacts.get(artifact.id), { flag: "wx" });
+                writeFileSync(target, artifacts.get(artifact.id)!, { flag: "wx" });
             }
             writeJson(join(stage, "result.json"), { result, digest });
         });
-        return { status: "imported", revision, digest };
+        return { status: "imported" as const, revision, digest };
     });
 }

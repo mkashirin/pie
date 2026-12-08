@@ -77,11 +77,42 @@ try {
         extensionsResult.extensions.map((e) => e.resolvedPath).sort(),
         manifest.pi.extensions.map((entry) => resolve(bundle, entry)).sort(),
     );
-    await session.bindExtensions({ mode: "print", onError: (error) => errors.push(error) });
+    const notifications = [];
+    await session.bindExtensions({
+        mode: "print",
+        uiContext: {
+            notify: (message, kind) => notifications.push({ message, kind }),
+            setStatus() {},
+            setWidget() {},
+        },
+        onError: (error) => errors.push(error),
+    });
     const commands = session.extensionRunner.getRegisteredCommands().map((c) => c.invocationName);
-    for (const name of ["hem", "subagents", "openai-accounts", "openai-web", "plan", "lsp"]) {
+    for (
+        const name of [
+            "helix-editor",
+            "subagents",
+            "openai-accounts",
+            "openai-web",
+            "plan",
+            "lang-serv",
+        ]
+    ) {
         assert.equal(commands.filter((n) => n === name).length, 1, name);
     }
+    assert.ok(!commands.includes("hem"));
+    assert.ok(!commands.includes("lsp"));
+
+    await session.prompt("/helix-editor");
+    assert.ok(
+        notifications.some(({ message, kind }) =>
+            kind === "info" && message.startsWith("Helix prompt editor:")
+        ),
+    );
+    await session.prompt("/lang-serv status");
+    const langServStatus = session.messages.at(-1);
+    assert.equal(langServStatus?.customType, "pi-lang-serv-status");
+    assert.match(langServStatus.content, /^pi-lang-serv: /u);
     const active = session.getActiveToolNames();
     for (
         const name of ["subagents_run", "openai_search", "web_action", "lsp_diagnostics", "lsp_fix"]

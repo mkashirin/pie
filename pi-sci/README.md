@@ -15,15 +15,16 @@ project-relative.
   copy the digest from `/sci inspect <contract.json>`; freeze it with `/sci register
   <contract.json> --expected <sha256>` or paste the full digest in the menu. `/sci export
   [revision]` locates the frozen envelope; `/sci import <bundle-directory>` and `/sci quality`
-  check returned work.
+  check returned work. Use `/sci quality --report <new-report.json>` for review digests and
+  metrics.
 - Coding: in a separate trusted session and workspace, use `/sci coding <receipt.json>` and `/sci
   handoff` to attach and inspect the carried receipt. `/sci close` pauses the selection on either
   side without changing the session's role.
 - `/sci research`, `/sci draft`, and `/sci execute` explicitly commission foreground model work in
   the appropriate session using the existing Subagents tool.
 
-The [manual offline CLI](docs/transfer.md) works with Node.js alone; it does not start Pi or invoke
-a model.
+Pi loads Sci's TypeScript directly; there is no build or standalone command-line app. Packet and
+quality commands run locally without invoking a model.
 
 [Workflow](docs/workflow.md) · [Transfer](docs/transfer.md) · [Draft and quality](docs/quality.md)
 · [Verification](docs/verification.md)

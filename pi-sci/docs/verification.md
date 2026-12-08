@@ -5,18 +5,18 @@
 From the bundle checkout root (Node 22.19+), run:
 
 ```sh
-node --test pi-sci/tests/research-loop-*.test.mjs
+npm run check --workspace pi-sci
 ```
 
 [The transfer fixture](../tests/research-loop-transfer.test.mjs#L101-L278) creates temporary paper
 and coding workspaces, runs its small local program and independently compares known values, then
-imports the result with the real CLI.
+imports the result through Sci's real TypeScript storage and validation code.
 [The quality fixture](../tests/research-loop-quality.test.mjs#L257-L471) provides a complete
 three-section manuscript, data/diagram asset examples and review packet. These are authoring
-examples in the checkout, not runtime dependencies of pi-sci. They do not prove that Pi delegated,
-a source was searched, a reviewer was independent, or a figure was legible.
-[The plan](../../RESEARCH_LOOP_PLAN.md) and [source catalog](../../RESEARCH_LOOP_SOURCES.md) are
-design references, not verified manuscript bibliography.
+examples in the checkout, not runtime dependencies of pi-sci.
+[The extension suite](../tests/extension.test.mjs) loads Sci through Pi, exercises `/sci` against
+real project files, and checks delegation through Subagents with a deterministic provider. These
+fixtures do not prove that live search worked, a reviewer was independent, or a figure was legible.
 
 ## Manual acceptance (opt in with authorized tools and budget)
 
@@ -70,12 +70,13 @@ permission and budget; never send unpublished data as test input.
 5. From a Results sentence and plotted point, trace the bound observation to the exact reviewed
    output and frozen hypothesis/decision rule, identifying prediction versus measurement. In a
    disposable copy, test swapping a y-axis unit and presenting a prediction as observed (change a
-   binding too to exercise the CLI; prose-only deception needs editorial judgment). Require located
-   findings; the CLI must not accept wrong observation/axis bindings even if a digest is refreshed.
-   To check staleness, approve a linked exploratory revision with changed observed output and
-   independent review, then run `quality` against the earlier manuscript packet. The dependent
-   Results assertion, caption and empirical figure should lose approval while unchanged, unrelated
-   Introduction support stays current. Compare actual digest/issues before repairing.
+   binding too to exercise Sci's checks; prose-only deception needs editorial judgment). Require
+   located findings; Sci must not accept wrong observation/axis bindings even if a digest is
+   refreshed. To check staleness, approve a linked exploratory revision with changed observed
+   output and independent review, then run `/sci quality --report <new-report.json>` against the
+   earlier manuscript packet. The dependent Results assertion, caption and empirical figure should
+   lose approval while unchanged, unrelated Introduction support stays current. Compare actual
+   digest/issues before repairing.
 
 Finish by reporting which parts were exercised, any unrun live search or rendering checks, actual
 blockers and the next human decision. A fixture pass is not the manual two-session/rendered

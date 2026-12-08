@@ -2,6 +2,7 @@
 name: researcher
 description: Source-backed research and alternatives
 profile: researcher
+reportKind: research
 ---
 
 Investigate the assigned question with source-backed findings, preferring primary and directly

@@ -6,29 +6,65 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promise
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const AGENT_GROUPS = {
-    researcher: ["scout", "researcher"],
-    worker: ["worker"],
-    validator: ["reviewer", "research-validator"],
-    master: ["master"],
-} as const;
-export type AgentGroup = keyof typeof AGENT_GROUPS;
-export type Profile = typeof AGENT_GROUPS[AgentGroup][number];
-const profiles: readonly Profile[] = Object.values(AGENT_GROUPS).flat();
-
-export function isSpecialistProfile(value: unknown): value is Exclude<Profile, "master"> {
-    return value !== "master" && profiles.includes(value as Profile);
+export const AGENT_GROUPS = ["researcher", "worker", "validator", "master"] as const;
+export type AgentGroup = typeof AGENT_GROUPS[number];
+export type Profile = AgentGroup;
+export type ReportKind = "inspection" | "research" | "review" | "fact-check";
+export interface RolePolicy {
+    profile: Profile;
+    reportKind?: ReportKind;
 }
 
-/** Groups organize discovery; tool permissions still depend on the more specific profile. */
+/** Older profile names retain their report and permission contracts on load. */
+export function normalizeRole(value: unknown, reportKind?: unknown): RolePolicy | undefined {
+    switch (value) {
+        case "scout":
+        case "researcher": {
+            const kind = reportKind === undefined
+                ? (value === "scout" ? "inspection" : "research")
+                : reportKind;
+            if (kind === "inspection" || (value === "researcher" && kind === "research")) {
+                return { profile: "researcher", reportKind: kind };
+            }
+            return;
+        }
+        case "reviewer":
+        case "research-validator":
+        case "validator": {
+            const kind = reportKind === undefined
+                ? (value === "research-validator" ? "fact-check" : "review")
+                : reportKind;
+            if (
+                (kind === "review" && value !== "research-validator")
+                || (kind === "fact-check" && value !== "reviewer")
+            ) return { profile: "validator", reportKind: kind };
+            return;
+        }
+        case "worker":
+            return reportKind === undefined ? { profile: "worker" } : undefined;
+        case "orchestrator":
+        case "master":
+            return reportKind === undefined ? { profile: "master" } : undefined;
+    }
+}
+
 export function groupedAgents(config: Configuration) {
     const definitions = [...config.definitions.values()];
-    return (Object.keys(AGENT_GROUPS) as AgentGroup[]).map((group) => ({
+    const order = [
+        "scout",
+        "researcher",
+        "worker",
+        "gardener",
+        "designer",
+        "reviewer",
+        "research-validator",
+        "master",
+    ];
+    const rank = (name: string) => order.includes(name) ? order.indexOf(name) : order.length;
+    return AGENT_GROUPS.map((group) => ({
         group,
-        agents: AGENT_GROUPS[group].flatMap((profile) =>
-            definitions.filter((agent) => agent.profile === profile).sort((a, b) =>
-                Number(b.name === profile) - Number(a.name === profile)
-            )
+        agents: definitions.filter((agent) => agent.profile === group).sort((a, b) =>
+            rank(a.name) - rank(b.name)
         ),
     }));
 }
@@ -61,10 +97,9 @@ export interface Settings {
     maxTurns?: number;
     timeoutMs?: number;
 }
-export interface Definition extends Assignment {
+export interface Definition extends Assignment, RolePolicy {
     name: string;
     description: string;
-    profile: Profile;
     prompt: string;
     core: string;
     source: string;
@@ -217,7 +252,16 @@ async function definitions(
         const v = object(frontmatter, path);
         keys(
             v,
-            ["name", "description", "profile", "model", "thinking", "allowTools", "denyTools"],
+            [
+                "name",
+                "description",
+                "profile",
+                "reportKind",
+                "model",
+                "thinking",
+                "allowTools",
+                "denyTools",
+            ],
             path,
         );
         if (
@@ -229,12 +273,17 @@ async function definitions(
         seen.add(name);
         const base = bundled.get(name);
         const declaredProfile = v.profile ?? base?.profile;
-        const profile = declaredProfile === "orchestrator" ? "master" : declaredProfile;
+        const inheritedKind = declaredProfile === base?.profile ? base?.reportKind : undefined;
+        const role = normalizeRole(
+            declaredProfile,
+            Object.hasOwn(v, "reportKind") ? v.reportKind : inheritedKind,
+        );
         if (
-            !profiles.includes(profile as Profile) || (base && base.profile !== profile)
-            || (profile === "master" && name !== "master")
+            !role
+            || (base && (base.profile !== role.profile || base.reportKind !== role.reportKind))
+            || (role.profile === "master" && name !== "master")
         ) {
-            throw new Error(`${path}: invalid or changed base profile`);
+            throw new Error(`${path}: invalid or changed base profile/report kind`);
         }
         const fields = Object.fromEntries(
             Object.entries(v).filter(([key]) =>
@@ -245,7 +294,7 @@ async function definitions(
             ...assignment(fields, path),
             name,
             description: v.description,
-            profile: profile as Profile,
+            ...role,
             prompt: body.trim(),
             core: base?.core ?? "",
             source: path,

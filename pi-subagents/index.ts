@@ -158,7 +158,7 @@ export default function Subagents(pi: ExtensionAPI) {
         if (decision.reason) return decision.reason;
         if (who.authorization) {
             const reason = specialistToolDenial(
-                who.definition.profile,
+                who.definition,
                 decision.capability,
                 tool.name,
                 who.authorization.slot === "exclusive"
