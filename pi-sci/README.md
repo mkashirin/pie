@@ -21,7 +21,8 @@ project-relative.
   handoff` to attach and inspect the carried receipt. `/sci close` pauses the selection on either
   side without changing the session's role.
 - `/sci research`, `/sci draft`, and `/sci execute` explicitly commission foreground model work in
-  the appropriate session using the existing Subagents tool.
+  the appropriate session using the existing Subagents tool. Draft specialists can optionally use
+  [Gemini models through Antigravity CLI](docs/workflow.md#gemini-through-antigravity-cli).
 
 Pi loads Sci's TypeScript directly; there is no build or standalone command-line app. Packet and
 quality commands run locally without invoking a model.

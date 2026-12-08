@@ -53,6 +53,29 @@ test("assignment precedence, provider slash parsing, auth and thinking validatio
     e.ctx.modelRegistry.getApiKeyAndHeaders = async () => ({ ok: false, error: "missing auth" });
     await assert.rejects(cfg.resolveAssignment(config, {}, "worker", e.ctx), /login/);
 });
+test("agy assignments are explicit, specialist-only and require workspace trust", async (t) => {
+    const { config, ctx } = await environment(t);
+    const ref = "agy/gemini-4-neon-xhigh";
+    const specialist = { agents: { worker: { model: ref, thinking: "low" } } };
+    assert.equal(cfg.assignmentFor(config, specialist, "worker").thinking, "xhigh");
+    await assert.rejects(cfg.resolveAssignment(config, specialist, "worker", ctx, true), /effort/);
+    await assert.rejects(
+        cfg.resolveAssignment(config, specialist, "worker", {
+            ...ctx,
+            isProjectTrusted: () => false,
+        }),
+        /trusted Pi workspace/,
+    );
+    await assert.rejects(
+        cfg.resolveAssignment(config, { default: { model: ref } }, "worker", ctx),
+        /individual specialists/,
+    );
+    await assert.rejects(
+        cfg.resolveAssignment(config, { agents: { master: { model: ref } } }, "master", ctx),
+        /individual specialists/,
+    );
+});
+
 test("Markdown defaults precede shared defaults; inherited thinking is normalized", async (t) => {
     const e = await environment(t);
     const d = e.config.definitions.get("worker");

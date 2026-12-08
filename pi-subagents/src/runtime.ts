@@ -12,6 +12,7 @@ import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { createHash, randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { activityPreview, type ActivityStage, freezePreview } from "./activity.ts";
+import { streamAgy } from "./agy.ts";
 import { safeCallback } from "./callbacks.ts";
 import {
     canonicalAgentName,
@@ -755,6 +756,7 @@ export class Runtime {
                         ...inherited.flatMap(({ info }) => info.promptGuidelines ?? []),
                     ].filter(Boolean).join("\n\n");
                     const sessionId = `${ctx.sessionManager.getSessionId()}:${r.id}`;
+                    const agy = s.agyExecutable;
                     const child = this.factory({
                         initialState: {
                             model: s.model,
@@ -763,7 +765,9 @@ export class Runtime {
                             tools: [...bridges, reporter],
                         },
                         streamFn: (model, context, options) =>
-                            ctx.modelRegistry.streamSimple(model, context, options),
+                            agy
+                                ? streamAgy(agy, model, context, options)
+                                : ctx.modelRegistry.streamSimple(model, context, options),
                         sessionId,
                         toolExecution: parallelReadTools ? "parallel" : "sequential",
                         finishTurn: () => {

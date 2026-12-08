@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AGY_PROVIDER, agyModel, agyThinking, findAgy } from "./agy.ts";
 
 export const AGENT_GROUPS = ["researcher", "worker", "validator", "master"] as const;
 export type AgentGroup = typeof AGENT_GROUPS[number];
@@ -157,7 +158,8 @@ export function assignment(value: unknown, label: string): Assignment {
     const result: Assignment = {};
     if (v.model !== undefined) {
         if (typeof v.model !== "string") throw new Error(`${label}.model: expected string`);
-        splitModel(v.model);
+        const [provider, id] = splitModel(v.model);
+        if (provider === AGY_PROVIDER) agyModel(id);
         result.model = v.model;
     }
     if (v.thinking !== undefined) {
@@ -409,12 +411,14 @@ export function assignmentFor(
     const m = field(config, session, d, "model");
     const t = field(config, session, d, "thinking");
     const active = parent && isPhysical(parent) ? `${parent.provider}/${parent.id}` : undefined;
+    const ref = m.value ?? active;
+    const cliThinking = m.value?.startsWith(`${AGY_PROVIDER}/`) ? agyThinking(m.value) : undefined;
     return {
         definition: d,
-        ref: m.value ?? active,
+        ref,
         modelSource: m.value ? m.source : active ? "active model" : "unassigned",
-        thinking: t.value ?? "high",
-        thinkingSource: t.source,
+        thinking: cliThinking ?? t.value ?? "high",
+        thinkingSource: cliThinking ? "agy model ID" : t.source,
     };
 }
 
@@ -433,6 +437,24 @@ export async function resolveAssignment(
         );
     }
     const [provider, id] = splitModel(ref);
+    if (provider === AGY_PROVIDER && selected.modelSource !== "active model") {
+        if (selected.definition.profile === "master" || selected.modelSource.endsWith(" default")) {
+            throw new Error("Assign agy models to individual specialists, not master or default.");
+        }
+        if (strictThinking) {
+            throw new Error("For agy, select the desired effort using the exact model ID.");
+        }
+        if (!ctx.isProjectTrusted()) {
+            throw new Error("agy delegation requires a trusted Pi workspace.");
+        }
+        return {
+            ...selected,
+            ref,
+            model: agyModel(id),
+            agyExecutable: await findAgy(),
+            normalization: undefined,
+        };
+    }
     const model = ctx.modelRegistry.find(provider, id);
     if (!model || !isPhysical(model)) {
         throw new Error(
@@ -462,6 +484,7 @@ export async function resolveAssignment(
         ref,
         model,
         thinking,
+        agyExecutable: undefined,
         normalization: thinking !== requested
             ? `${requested} > ${thinking} for ${selected.ref}`
             : undefined,

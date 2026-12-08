@@ -720,6 +720,70 @@ async function listSpecialists(session) {
 
 const draftRoles = ["pi-sci:writer", "pi-sci:visualizer", "pi-sci:editor"];
 
+const liveAgyModel = process.env.PI_SCI_TEST_AGY_MODEL;
+test("live agy model runs Sci's writer with Pi-owned reads, writes and reporting", {
+    skip: !liveAgyModel,
+    timeout: 180_000,
+}, async (t) => {
+    const { dir, paper, coding } = projects(t);
+    const input = "synthetic-input.txt";
+    const output = `${studyDir}/draft.md`;
+    const marker = "The violet samples total 17.";
+    const acceptance = [{ id: "exact", assertion: "The draft matches the input file verbatim." }];
+    const sci = await openSdk(t, {
+        dir,
+        cwd: paper,
+        extensionPaths: [sciEntry, subagentsEntry],
+        respond(context, call) {
+            assert.ok(context.messages.some((message) =>
+                message.role === "user"
+                && contentText(message.content)?.startsWith("pi-sci stage: paper draft")
+            ));
+            if (toolResults(context, "subagents_run").length) {
+                return { type: "text", text: "Synthetic writer run settled." };
+            }
+            return call("subagents_run", {
+                tasks: [{
+                    agent: draftRoles[0],
+                    task:
+                        `This is a synthetic transport smoke test. Use Pi read on ${input}, then Pi write to copy its exact text to ${output}. Do not edit any other files. Read back the draft to verify the copy. Submit agent_report with changeStatus changed and the actual write and verification. Do not review the broader study.`,
+                    tools: ["read", "write"],
+                    writePaths: [output],
+                    acceptance,
+                }],
+            });
+        },
+    });
+    const { session, sessionManager } = sci;
+    await admitResult(sci, paper, coding);
+    writeFileSync(join(paper, input), marker);
+    await session.prompt(`/subagents model ${draftRoles[0]} agy/${liveAgyModel}`);
+    await session.prompt("/sci draft");
+    await session.waitForIdle();
+    const [run] = runLedger(sessionManager);
+    assert.equal(
+        run?.status,
+        "complete",
+        JSON.stringify({
+            results: toolResults(session, "subagents_run"),
+            notices: sci.notices,
+            errors: sci.errors,
+            last: session.messages.at(-1),
+        }),
+    );
+    assert.equal(run.model, `agy/${liveAgyModel}`);
+    assert.deepEqual(run.acceptance, acceptance);
+    assert.equal(run.report.changeStatus, "changed");
+    assert.deepEqual(run.toolActivity.map(({ tool, isError }) => [tool, isError]), [
+        ["read", false],
+        ["write", false],
+        ["read", false],
+    ]);
+    assert.equal(readFileSync(join(paper, output), "utf8"), marker);
+    assert.ok(run.usage.totalTokens > 0);
+    assert.deepEqual(sci.errors, []);
+});
+
 test("Pi SDK dispatches Sci's three qualified draft roles and rebuilds discovery on host reload", {
     timeout: 10_000,
 }, async (t) => {

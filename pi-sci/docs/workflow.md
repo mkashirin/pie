@@ -64,6 +64,23 @@ Sci supplies its packaged role definitions through Subagents' provider protocol;
 cannot provide or replace qualified roles. Draft records, packets, and other study files still live
 in their own workspaces.
 
+### Gemini through Antigravity CLI
+
+With Sci and Subagents loaded, run `agy models` in your shell. In the paper session, assign the
+models you want to use for `/sci draft`. For example, if your account lists these IDs:
+
+```text
+/subagents model pi-sci:writer agy/gemini-4-neon-high
+/subagents model pi-sci:visualizer agy/gemini-4-neon-high
+/subagents model pi-sci:editor agy/gemini-4-neon-high
+```
+
+The commands leave the foreground and generic research/coding roles unchanged. You can mix Pi and
+`agy` models per role. The
+[Antigravity CLI backend](../../pi-subagents/docs/reference.md#antigravity-cli) is text-only: use a
+vision-capable Pi model or a human for checks that require seeing rendered figures. Confirm the
+paper material may be sent to Antigravity before dispatching.
+
 ## Study stages
 
 1. **Agree scope and stops.** Ask the human for the question, project, allowed data and tools,

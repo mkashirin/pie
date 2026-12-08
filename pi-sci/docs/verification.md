@@ -18,6 +18,15 @@ examples in the checkout, not runtime dependencies of pi-sci.
 real project files, and checks delegation through Subagents with a deterministic provider. These
 fixtures do not prove that live search worked, a reviewer was independent, or a figure was legible.
 
+An optional live smoke test uses a signed-in Antigravity CLI and a synthetic paper workspace. It
+commissions `/sci draft` and checks that the actual Gemini writer can read, write, verify, and
+submit a valid report through Pi. Choose an exact model ID from `agy models`, and run from the
+bundle root only when live calls and quota use are authorized:
+
+```sh
+PI_SCI_TEST_AGY_MODEL=gemini-4-neon-high node --test --test-name-pattern 'live agy model' pi-sci/tests/extension.test.mjs
+```
+
 ## Manual acceptance (opt in with authorized tools and budget)
 
 Use disposable project directories separate from the bundle and any real manuscript. Use

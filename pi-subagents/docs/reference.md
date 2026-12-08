@@ -13,7 +13,8 @@ bounded work and tracks results. It is not a workflow engine or filesystem sandb
   validation and persistence as the text commands in [commands.ts](../src/commands.ts).
 - [runtime.ts](../src/runtime.ts) validates all tasks, assignments, input IDs and ownership paths
   and worker acceptance criteria before starting work. It creates a fresh public Pi `Agent` per
-  task through the session model registry, with tool bridges and a child-local `agent_report`.
+  task, with tool bridges and a child-local `agent_report`. Model turns use the session registry by
+  default or the opted-in [Antigravity CLI backend](#antigravity-cli).
 - [scheduler.ts](../src/scheduler.ts) admits exclusive and shared jobs in FIFO order across calls.
   Children share the host workspace.
 - [policy.ts](../src/policy.ts) applies role ceilings, allow/deny and consent. Async-local
@@ -75,6 +76,35 @@ on the active branch. `--save` atomically writes canonical user settings, remove
 session override, and does **not** override higher-precedence project settings. `reset --save`
 removes a saved field. Reload rereads definitions/settings, retains session overrides, clears
 consent, and keeps the last valid configuration if parsing fails.
+
+### Antigravity CLI
+
+On macOS or Linux, install and sign in to [Antigravity CLI](https://antigravity.google/docs/cli/).
+Make sure `agy` is on Pi's `PATH` and run `agy models` to see the exact model IDs available to your
+account. In a trusted Pi workspace, assign one to an individual specialist:
+
+```text
+/subagents model scout agy/gemini-4-neon-high
+```
+
+This assignment is session-local unless you add `--save`. Use `/subagents models` to inspect it and
+`/subagents model scout reset` to remove it at the same scope. `agy/…` is not a Pi chat provider:
+neither `/model`, `master`, nor shared defaults can use it. Choose the effort via the model ID from
+`agy models`, not `/subagents thinking`. The CLI checks model and account availability on the first
+turn; failures do not fall back to another model.
+
+[The adapter](../src/agy.ts) starts one `agy` process per model turn in a fresh temporary directory
+with a generated custom agent whose only native tool is `finish`. It sends the Pi instructions,
+authorized tool schemas and text transcript on stdin. The structured response can request one Pi
+tool, but only Pi validates and executes it through the same scheduler, policy, `writePaths`, and
+report path as other specialists. An unexpected native action rejects the turn. No credentials are
+copied from Pi and the CLI uses its own sign-in. This is not OS isolation: use a trusted CLI and
+CLI configuration. Antigravity receives the supplied prompt and tool text and can keep its own
+conversation history. Only use it with data you are authorized to send there.
+
+This path is text-only; it can inspect figure source but cannot see rendered images. `agy` reports
+token counts but does not supply charges to Pi. CLI startup and transcript replay also add latency
+relative to a native chat model.
 
 ## Delegation tool
 
