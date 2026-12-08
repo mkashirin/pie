@@ -39,7 +39,7 @@ function fixture(t) {
         mkdirSync(dirname(join(root, path)), { recursive: true });
         writeFileSync(join(root, path), "");
     }
-    for (const path of manifest.pi.skills) mkdirSync(join(root, path), { recursive: true });
+    // Leave the declared skill directory absent: npm setup does not require bundled skills.
     symlinkSync(process.execPath, join(bin, "node"));
     const stub = join(bin, "npm.mjs");
     writeFileSync(
@@ -116,7 +116,7 @@ for (const dev of [false, true]) {
             "--legacy-peer-deps",
         ]);
         assert.match(result.stdout, /no Pi settings were changed/);
-        assert.match(result.stdout, /For skills, use the local skills path explicitly/);
+        assert.doesNotMatch(result.stdout, /skills/i);
         assert.equal(existsSync(join(f.caller, "node_modules")), false);
         assert.equal(existsSync(join(f.root, ".pi")), false);
     });
@@ -127,6 +127,7 @@ test("help does not invoke npm", (t) => {
     const result = f.run(["--help"]);
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /this checkout only/);
+    assert.doesNotMatch(result.stdout, /skills/i);
     assert.equal(existsSync(f.log), false);
 });
 
@@ -140,7 +141,7 @@ for (const arg of ["--check", "--global", "--unknown"]) {
     });
 }
 
-for (const kind of ["workspaces", "extensions", "skills"]) {
+for (const kind of ["workspaces", "extensions"]) {
     for (const escape of ["missing", "parent", "absolute", "symlink"]) {
         test(`rejects ${escape} ${kind} before npm runs`, (t) => {
             const f = fixture(t);

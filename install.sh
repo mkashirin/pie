@@ -7,7 +7,7 @@ usage() {
         '' \
         'Default: install locked runtime dependencies in this checkout only.' \
         '--dev:   also install the shared development tooling locally.' \
-        'Bundled extensions and skills stay in this checkout; nothing is copied globally.' \
+        'Bundled extensions stay in this checkout; nothing is copied globally.' \
         '' \
         'Requires Node.js >=22.19.0 and npm. Does not change Pi settings or credentials.'
 }
@@ -49,7 +49,6 @@ node --input-type=module -e '
     for (const [kind, paths] of [
         ["workspace", manifest.workspaces],
         ["extension", manifest.pi?.extensions],
-        ["skill", manifest.pi?.skills],
     ]) {
         if (!Array.isArray(paths) || paths.length === 0) {
             throw new Error("Missing explicit " + kind + " paths in package.json");
@@ -83,6 +82,5 @@ fi
 
 printf '\nDependencies installed in %s only.\n' "$install_dir"
 printf '%s\n' \
-    'Extensions and skills remain in this checkout; no Pi settings were changed.' \
-    'Start Pi or use /reload for auto-discovered extensions.' \
-    'For skills, use the local skills path explicitly or see README.md for registration.'
+    'Extensions remain in this checkout; no Pi settings were changed.' \
+    'Start Pi or use /reload for auto-discovered extensions.'

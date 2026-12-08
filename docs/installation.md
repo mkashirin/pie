@@ -78,9 +78,9 @@ After `/reload`, use `/subagents list` to check for `pi-sci:writer`, `pi-sci:vis
 
 ## What the installer does
 
-[`install.sh`](../install.sh) validates Node/npm prerequisites and every declared workspace,
-extension entrypoint, and skill root. Paths must exist inside the checkout, including after symlink
-resolution. It then runs one root installation:
+[`install.sh`](../install.sh) validates Node/npm prerequisites and every declared workspace and
+extension entrypoint. Paths must exist inside the checkout, including after symlink resolution. It
+then runs one root installation:
 
 - Default: `npm ci --omit=dev`, with explicit checkout prefix, non-global mode, and
   `--legacy-peer-deps`.
